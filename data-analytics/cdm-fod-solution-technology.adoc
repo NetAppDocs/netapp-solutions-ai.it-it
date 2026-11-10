@@ -17,11 +17,11 @@ summary: 'Un potenziale caso d"uso per l"accesso tramite doppio protocollo NFS e
 Questa soluzione utilizza le seguenti tecnologie:
 
 * *Quaderno AWS SageMaker.*  Offre funzionalità di apprendimento automatico a sviluppatori e data scientist per creare, addestrare e distribuire modelli di apprendimento automatico di alta qualità in modo efficiente.
-* * NetApp BlueXP.*  Consente l'individuazione, la distribuzione e la gestione dello storage in locale, nonché su AWS, Azure e Google Cloud.  Fornisce protezione dei dati contro la perdita di dati, le minacce informatiche e le interruzioni non pianificate e ottimizza l'archiviazione e l'infrastruttura dei dati.
+* *NetApp Console.* Fornisce un unico piano di controllo per il rilevamento, l'implementazione e la gestione dello storage on-premise e su AWS, Azure e Google Cloud. Offre protezione dei dati contro perdita di dati, minacce informatiche e interruzioni non pianificate, ottimizzando lo storage dei dati e l'infrastruttura.
 * * NetApp Cloud Volumes ONTAP.*  Fornisce volumi di archiviazione di livello aziendale con protocolli NFS, SMB/CIFS, iSCSI e S3 su AWS, Azure e Google Cloud, offrendo agli utenti maggiore flessibilità nell'accesso e nella gestione dei propri dati nel cloud.
 
 
-NetApp Cloud Volumes ONTAP creato da BlueXP per archiviare i dati ML.
+NetApp Cloud Volumes ONTAP creato da NetApp Console per archiviare i dati ML.
 
 La figura seguente mostra i componenti tecnici della soluzione.
 
