@@ -16,12 +16,7 @@ summary: Scopri come lo scaricamento della cache KV sulla memoria della CPU e su
 [role="lead"]
 La prima ondata di investimenti nell'AI aziendale si è concentrata sull'addestramento dei modelli e sulla messa a punto delle capacità di sviluppo, non sulla loro implementazione su larga scala. Man mano che le organizzazioni passano dalla fase di sperimentazione a quella di produzione, il centro di gravità si sposta sull'inferenza in tempo reale: assistenti di ricerca, chatbot, copiloti e flussi di lavoro basati su agenti con cui interagisci continuamente. In questi ambienti, l'utilizzo della GPU aumenta rapidamente non perché ogni richiesta esegua un ciclo di addestramento completo, ma perché ogni domanda di approfondimento, ogni nuovo turno di conversazione e ogni utente simultaneo aggiunge carico allo stack di inferenza.
 
-
-
-[[introduction]]
-== Introduzione
-
-Ben presto emerge uno schema: la GPU esegue una quantità sorprendente di lavoro ripetuto, ricalcolando l'attenzione su token già elaborati. Questa ripetizione non è solo un problema di ottimizzazione; è un problema di architettura della memoria. La risposta del settore è una strategia di memoria a livelli basata sulla KV cache.
+Questa guida spiega come alleggerire il carico sulla GPU eseguendo l'offload della cache KV su un'architettura di memoria a livelli e come collocare il livello persistente sullo storage NetApp. Il livello condiviso può essere StorageGRID S3, un mount pNFS ONTAP o un mount pNFS Novus NetApp. Lo stack di serving può essere vLLM, con il relativo connettore di offload integrato o con LMCache, oppure SGLang con HiCache. L'architettura è la stessa in ogni caso. Scegli il motore e la piattaforma di storage, quindi indirizzi il percorso di offload a quella piattaforma.
 
 
 
@@ -61,7 +56,7 @@ L'offload della KV cache è già utile quando un singolo motore di inferenza sup
 Con questa architettura, i blocchi della cache KV possono essere trasferiti dal tier condiviso alla memoria della CPU man mano che arrivano nuove richieste, mantenendo la GPU concentrata sul lavoro attivo e conservando comunque una cache durevole sullo storage.
 
 --
-* *Economia dell'inferenza, non solo velocità* Dal punto di vista della produzione, l'importanza dello storage condiviso non è solo la latenza. È il controllo sulla memoria, la concorrenza e i costi. I motori di servizio come vLLM gestiscono la KV cache in modo efficiente all'interno di un singolo nodo. I framework di offload della KV cache come LMCache trasformano la KV cache in una risorsa portatile e condivisibile che può spostarsi tra la memoria della CPU e lo storage. Le piattaforme di storage condiviso come NetApp ONTAP e StorageGRID forniscono il tier durevole che rende praticabile questa condivisione tra più istanze. Con LMCache collegato allo storage condiviso, più istanze vLLM possono accedere alle stesse voci della KV cache offloadata, migliorando il throughput e riducendo i calcoli ridondanti man mano che la concorrenza cresce. Questo riduce i cicli GPU sprecati per il prefill ripetuto, un aspetto direttamente rilevante per chatbot, assistenti di ricerca, agenti e qualsiasi workload con thread multi-turno, prompt di sistema condivisi o pattern di contesto ricorrenti.
+* *Economia dell'inferenza, non solo velocità* Dal punto di vista della produzione, l'importanza dello storage condiviso non riguarda solo la latenza. Riguarda anche il controllo di memoria, concorrenza e costi. I motori di serving come vLLM gestiscono la KV cache in modo efficiente all'interno di un singolo nodo. I framework di offload della KV cache come LMCache trasformano la KV cache in una risorsa portatile e condivisibile che può spostarsi tra la memoria della CPU e lo storage. Le piattaforme di storage condiviso come NetApp ONTAP, NetApp Novus e StorageGRID forniscono il livello persistente che rende praticabile questa condivisione tra più istanze. Con LMCache collegato allo storage condiviso, più istanze di vLLM possono accedere alle stesse voci di KV cache sottoposte a offload, migliorando il throughput e riducendo i calcoli ridondanti con l'aumentare della concorrenza. Questo riduce i cicli GPU sprecati per il prefill ripetuto, un aspetto direttamente rilevante per chatbot, assistenti di ricerca, agenti e qualsiasi carico di lavoro con thread multi-turno, prompt di sistema condivisi o schemi di contesto ricorrenti.
 * *Migliora le prestazioni di inferenza e l'investimento in GPU* + Questo benchmark confronta le prestazioni di inferenza all'aumentare della durata della conversazione e del carico di utenti simultanei. Quando la cache KV è mantenuta solo nella memoria GPU, lo spazio disponibile si esaurisce rapidamente e il throughput diminuisce (linea arancione). Con un'architettura a tre livelli (GPU per il lavoro attivo, CPU per lo staging veloce e storage condiviso per una cache durevole e condivisibile), la piattaforma supporta più sessioni ed evita lo stesso brusco calo delle prestazioni. In pratica, la suddivisione in livelli ti aiuta a ottenere più lavoro dalle stesse GPU riducendo i calcoli di prefill ripetuti.
 +
 --
@@ -86,6 +81,7 @@ Il benchmark indica che l'aggiunta di storage condiviso alla memoria della CPU n
 --
 ** *StorageGRID S3*
 ** *NFS / pNFS per ONTAP NAS*
+** *pNFS per NetApp Novus*
 
 
 Non è necessario alcun client di inferenza proprietario personalizzato. I team operativi possono utilizzare gli stessi protocolli di archiviazione che già usano per altri servizi dati, con la consueta protezione dei dati, sicurezza e mobilità multicloud alle spalle.
@@ -98,8 +94,22 @@ Non è necessario alcun client di inferenza proprietario personalizzato. I team 
 [[deploy-kv-cache-offloading]]
 == Distribuisci l'offload della cache KV
 
-Lo storage condiviso estende la capacità della cache KV e ne consente il riutilizzo tra le istanze di servizio. Per usare quel tier in produzione, configuri un inference engine e un framework di offload della cache KV. Le sezioni seguenti descrivono come implementare questo stack usando le opzioni di strumenti più comuni.
+Lo storage condiviso estende la capacità della cache KV e ne consente il riutilizzo tra le istanze di servizio. Per usare quel tier in produzione, configuri un inference engine e un framework di offload della cache KV.
 
+Le opzioni di implementazione in questa sezione sono equivalenti. Scegli quella che corrisponde al motore che utilizzi:
+
++
+
+--
+* *Modalità LMCache in-process con vLLM*
+* *Connettore di offloading nativo di vLLM*
+* *Modalità multiprocesso LMCache con vLLM*
+* *SGLang HiCache*
+
+
+Ogni istruzione pNFS in queste opzioni funziona sia con ONTAP pNFS che con Novus pNFS. Monta in /mnt/kvcache oppure monta Novus in /mnt/novus e usa quel percorso come directory del livello condiviso per scaricare i blocchi della cache kv.
+
+--
 
 
 [[vllm]]
@@ -116,7 +126,7 @@ LMCache è un popolare framework open-source per l'offload della cache KV. Quest
 
 Nella configurazione predefinita, vLLM mantiene la cache solo nella memoria GPU. Con l'aumentare del carico di sistema, questo diventa il collo di bottiglia. In questa soluzione, vLLM viene abbinato a LMCache, dove vLLM gestisce il modello, mentre LMCache si occupa del trasferimento e del riutilizzo della cache tra CPU e storage NetApp condiviso. LMCache si connette a vLLM tramite un connettore; lo abiliti all'avvio con il flag --kv-transfer-config di vLLM, così vLLM e LMCache salvano la cache nello storage e la ricaricano in caso di cache hit.
 
-La modalità in-process è il metodo originale per eseguire LMCache con vLLM. Quando usi la modalità in-process, LMCache viene eseguito all'interno del processo vLLM. Le versioni successive di LMCache hanno aggiunto la modalità multiprocess, che è l'approccio attualmente consigliato per un migliore supporto delle funzionalità e prestazioni. Questa sezione tratta la modalità in-process, che è segnata come deprecata nella documentazione attuale di LMCache. Per le nuove implementazioni, valuta invece l'uso della modalità multiprocess.
+La modalità in-process è il metodo originale per eseguire LMCache con vLLM. Quando usi la modalità in-process, LMCache viene eseguito all'interno del processo vLLM. Le versioni successive di LMCache hanno aggiunto la modalità multiprocesso, che al momento è l'approccio consigliato per un migliore supporto delle funzionalità e prestazioni migliori. Questa sezione copre sia la modalità in-process sia la modalità multiprocesso.
 
 Per questa implementazione, dovrai:
 
@@ -148,16 +158,27 @@ Per questa implementazione, dovrai:
 
 
 
-==== Backend ONTAP pNFS/NFS
+==== backend ONTAP o Novus pNFS
 
-* Volume ONTAP esportato sul/sui server GPU
-* Percorso di montaggio creato (ad esempio, /mnt/kvcache) su *ogni* server che esegue vLLM. Esempio di comando di montaggio per pNFS dalle performance elevate su RDMA (RoCE):
-
-
-[listing]
+* Un volume ONTAP o un percorso di esportazione Novus, reso disponibile ai server GPU.
+* Un percorso di montaggio su ciascun server che esegue vLLM. Questa guida utilizza /mnt/kvcache per ONTAP e /mnt/novus per il percorso di esportazione di Novus.
++
+ Example mount command for high-performance pNFS over RDMA (RoCE):
++
+[source, cli]
 ----
 mount -o vers=4.1,proto=rdma,trunkdiscovery,write=eager,rsize=262144,wsize=262144 my_storage.my_company.net:/kvcache /mnt/kvcache
 ----
++
+Per il percorso di esportazione Novus, devi utilizzare il seguente punto di montaggio.
+
++
+[source, cli]
+----
+mount -t nfs4 -o nfsvers=4.2,proto=tcp,rsize=1048576,wsize=1048576,port=<nfs_port> <novus_tenant_vip>:/mnt/novus
+----
+
+
 
 
 [[1-install-vllm-and-lmcache]]
@@ -217,7 +238,7 @@ extra_config:
   remote_storage_plugin.fs.base_path: /mnt/kvcache
   save_chunk_meta: false
 ----
-Monta l'export ONTAP utilizzando la procedura NFS/pNFS del tuo sito prima del passaggio 3.
+Monta l'esportazione ONTAP o Novus utilizzando la procedura NFS/pNFS del tuo sito prima del passaggio 3.
 
 
 
@@ -303,11 +324,178 @@ curl -s http://localhost:8000/v1/chat/completions \
 
 
 
+[[vllm-native-offloading-connector]]
+=== connettore di offloading nativo vLLM
+
+vLLM include un connettore di offloading, quindi questo percorso non aggiunge un processo di cache separato. Il connettore mantiene un livello CPU e scrive il livello condiviso nella directory Novus.
+
+Queste istruzioni funzionano sia con ONTAP pNFS che con Novus pNFS. Imposta `root_dir` su `/mnt/kvcache` per ONTAP o `/mnt/novus` per Novus.
+
+L'esempio utilizza il percorso Novus.
+
+`cpu_bytes_to_use` è in byte. Il valore seguente è 100 GB. `block_size` è 256. Aumentalo se gestisci prompt molto lunghi.
+
+[source, cli]
+----
+PYTHONHASHSEED=0 \
+  vllm serve \
+  Qwen/Qwen3-8B \
+  --tensor-parallel-size 1 \
+  --kv-transfer-config '{
+    "kv_connector": "OffloadingConnector",
+    "kv_role": "kv_both",
+    "kv_connector_extra_config": {
+      "spec_name": "TieringOffloadingSpec",
+      "cpu_bytes_to_use": 100000000000,
+      "block_size": 256,
+      "eviction_policy": "lru",
+      "offload_prompt_only": false,
+      "secondary_tiers": [
+        {
+          "type": "fs",
+          "root_dir": "/mnt/novus",
+          "n_read_threads": 32,
+          "n_write_threads": 16
+        }
+      ]
+    }
+  }' \
+  --port 8000
+----
+Per ogni istanza di vLLM sullo stesso host, usa un valore CUDA_VISIBLE_DEVICES diverso e una porta distinta. Mantieni PYTHONHASHSEED e root_dir invariati per tutte le istanze di vLLM.
+
+
+
+[[lmcache-multiprocess-mode]]
+=== Modalità multiprocesso LMCache
+
+La modalità multiprocesso (MP) di LMCache è il metodo consigliato per eseguire LMCache con vLLM. LMCache viene eseguito come servizio autonomo al di fuori del processo vLLM e vLLM si collega a esso tramite `LMCacheMPConnector`. I backend L2 convalidati su pNFS sono `nixl_store_dynamic` e `fs_native`.
+
+Queste istruzioni funzionano sia con ONTAP pNFS che con Novus pNFS. Imposta  `file_path` o  `base_path` su  `/mnt/kvcache` per ONTAP o  `/mnt/novus` per Novus.
+
+Gli esempi utilizzano il percorso Novus.
+
+`chunk_size` è 256. Regolalo se gestisci prompt molto lunghi. `--l1-size-gb 100` è il livello della CPU.
+
+Avvia uno dei due server LMCache, quindi avvia vLLM.
+
+*Opzione 1: `nixl_store_dynamic` con GPUDirect Storage*
+
+Usa questa opzione quando i server GPU dispongono di GPUDirect Storage e del sistema storage che supporta GDS.
+
+[source, cli]
+----
+PYTHONHASHSEED=0 \
+  lmcache server \
+  --host localhost \
+  --port 5555 \
+  --http-port 8080 \
+  --max-workers 8 \
+  --l1-size-gb 100 \
+  --eviction-policy LRU \
+  --l2-prefetch-max-in-flight 128 \
+  --l2-adapter '{
+    "type": "nixl_store_dynamic",
+    "backend": "GDS",
+    "backend_params": {
+      "file_path": "/mnt/novus",
+      "use_direct_io": "true",
+      "max_capacity_gb": "10000"
+    }
+  }' \
+  --chunk-size 256
+----
+*Opzione 2: fs_native. Questo backend utilizza il filesystem montato tramite l'adattatore di filesystem nativo di LMCache.*
+
+[source, cli]
+----
+PYTHONHASHSEED=0 \
+  lmcache server \
+  --host localhost \
+  --port 5555 \
+  --http-port 8080 \
+  --max-workers 8 \
+  --l1-size-gb 100 \
+  --eviction-policy LRU \
+  --l2-prefetch-max-in-flight 128 \
+  --l2-adapter '{
+    "type": "fs_native",
+    "base_path": "/mnt/novus",
+    "num_workers": 128
+  }' \
+  --chunk-size 256
+----
+Avvia vLLM e configura il connettore MP in modo che punti al server LMCache:
+
+[source, cli]
+----
+PYTHONHASHSEED=0 \
+  vllm serve \
+  Qwen/Qwen3-8B \
+  --tensor-parallel-size 1 \
+  --kv-transfer-config '{
+    "kv_connector": "LMCacheMPConnector",
+    "kv_connector_module_path": "lmcache.integration.vllm.lmcache_mp_connector",
+    "kv_role": "kv_both",
+    "kv_connector_extra_config": {
+      "lmcache.mp.host": "localhost",
+      "lmcache.mp.port": 5555
+    }
+  }' \
+  --port 8000
+----
+Su un server GPU, altri processi vLLM possono utilizzare lo stesso server LMCache all'indirizzo localhost:5555. Su server diversi, esegui LMCache e vLLM su ciascun server, monta lo stesso volume ONTAP o l'esportazione Novus su ognuno e mantieni PYTHONHASHSEED=0. La directory condivisa è ciò che rende leggibile su un altro server un blocco scritto su un server.
+
+
+
+[[sglang-hicache]]
+=== SGLang HiCache
+
+HiCache è il framework di cache KV integrato in SGLang. Il suo backend NIXL abilita la stessa architettura a tre livelli: memoria GPU, un livello CPU e la directory pNFS condivisa.
+
+Queste istruzioni funzionano sia con ONTAP pNFS che con Novus pNFS. Imposta `SGLANG_HICACHE_NIXL_BACKEND_STORAGE_DIR` su `/mnt/kvcache` per ONTAP o `/mnt/novus` per Novus.
+
+L'esempio utilizza il percorso Novus.
+
+Installa SGLang dalla documentazione SGLang corrente, incluso il backend di storage NIXL HiCache. Il backend NIXL utilizza GPUDirect Storage. Il blocco del plugin di esempio abilita il plugin GDS multithread.
+
+`page-size` è 256. Regolalo se gestisci prompt molto lunghi. `--hicache-size 100` è il tier della CPU, in gigabyte.
+
+Crea `nixl_backend_config.toml`:
+
+[source, cli]
+----
+[plugin.gds_mt]
+thread_count = 32
+active = true
+----
+Avvia il server:
+
+[source, cli]
+----
+PYTHONHASHSEED=0 \
+  SGLANG_HICACHE_NIXL_BACKEND_STORAGE_DIR=/mnt/novus \
+  python3 -m sglang.launch_server \
+  --model-path "Qwen/Qwen3-8B" \
+  --host 0.0.0.0 \
+  --port 8000 \
+  --page-size 256 \
+  --enable-hierarchical-cache \
+  --hicache-size 100 \
+  --hicache-write-policy write_through \
+  --hicache-storage-prefetch-policy wait_complete \
+  --hicache-storage-backend nixl \
+  --hicache-storage-backend-extra-config "@nixl_backend_config.toml"
+----
+Consulta la documentazione di SGLang HiCache per l'architettura della cache gerarchica. Per condividere la cache tra i server SGLang, monta lo stesso volume ONTAP o la stessa esportazione Novus su ciascun server, imposta la directory di storage su quel punto di montaggio e imposta PYTHONHASHSEED=0 su ciascun server.
+
+
+
 [[conclusion]]
 == Conclusione
 
 L'implementazione di una tiered KV cache architecture sposta la KV cache dalla memoria GPU alla memoria CPU e allo storage condiviso NetApp, così l'inferenza può scalare con gli utenti e la lunghezza del contesto senza sprecare cicli GPU in ripetuti prefill. Lo storage condiviso trasforma la cache in un'infrastruttura riutilizzabile tra le istanze di serving e ti aiuta a ottenere più valore dal tuo investimento GPU esistente.
 
-NetApp storage è perfetto per questo tier perché offre tutto ciò di cui l'inferenza di produzione ha bisogno oltre alla capacità raw: accesso standard tramite S3 e NFS/pNFS, cache condivisa che più istanze del motore di servizio possono usare contemporaneamente e servizi dati enterprise su cui già fai affidamento per durabilità, protezione e governance. Non ti serve un client proprietario; i framework di offload della cache KV si connettono a StorageGRID S3 o a un mount NAS ONTAP usando protocolli familiari.
+Novus rappresenta un cambiamento architetturale nel modo in cui NetApp scala per le factory di AI, ma dal punto di vista dell'offload della cache KV, è un'estensione diretta di ciò che fai già con ONTAP tradizionale. Poiché entrambe le architetture si basano su pNFS standard, il tuo stack di inferenza non cambia: ti basta indirizzare il percorso di offload al mount Novus. Che tu continui a usare LMCache, passi al connettore nativo di vLLM o distribuisca SGLang HiCache, il livello di storage sottostante si comporta allo stesso modo e ti consente di scalare la capacità di inferenza senza riprogettare il tuo stack applicativo.
 
 NetApp ti offre una base storage familiare per l'offload della cache KV senza cambiare il modo in cui esegui l'inferenza o il modo in cui i tuoi team gestiscono i dati.
