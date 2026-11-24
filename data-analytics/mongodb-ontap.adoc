@@ -1,0 +1,33 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap.html 
+keywords: mongodb, ontap, aff, snapcenter, snapmirror, flexclone, ycsb, atlas, ops manager, tr-4492, tr4492 
+summary: 'Questo report tecnico descrive un"architettura di riferimento validata per la distribuzione e la protezione di un database MongoDB virtualizzato e shardato su storage NetApp ONTAP con VMware vSphere, inclusi backup, ripristino, clonazione, disaster recovery nel cloud, risultati delle prestazioni e due casi d"uso dei clienti.' 
+---
+= TR-4492: MongoDB su NetApp ONTAP
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+Karthikeyan Nagalingam, NetApp
+
+[role="lead"]
+Questa architettura di riferimento mostra come implementare e proteggere un database MongoDB virtualizzato e shardato su NetApp ONTAP con VMware vSphere. Offre ai team MongoDB prestazioni costanti a bassa latenza, copie istantanee ed efficienti in termini di spazio per backup, ripristino, sviluppo/test e QA, e disaster recovery su ONTAP nel cloud. Un array AFF scale-out di NetApp ospita le macchine virtuali (VM) e i database MongoDB. NetApp SnapCenter gestisce le copie Snapshot di NetApp dell'ambiente MongoDB e SnapMirror le replica nel cloud. Il report descrive anche due casi d'uso dei clienti: la distribuzione di NetApp Digital Advisor da MongoDB Atlas e il backup e ripristino di MongoDB a livello aziendale con Ops Manager.
+
+MongoDB è un popolare database NoSQL open-source e scale-out. È alla base delle moderne applicazioni data lake che richiedono bassa latenza per le letture e le scritture, alta disponibilità e gestione avanzata dei dati. Tra i principali casi d'uso di MongoDB figurano l'analisi real-time, i cataloghi di prodotti, content management e le applicazioni mobili.
+
+La soluzione NetApp offre i seguenti vantaggi chiave per la distribuzione di applicazioni MongoDB mission-critical:
+
+* Prestazioni elevate e prevedibili con latenza costantemente bassa rispetto allo storage ad accesso diretto, garantendo tempi di risposta eccellenti per le applicazioni di analisi più esigenti basate su MongoDB.
+* Efficienza inline grazie alla deduplicazione e alla compressione inline, che riducono al minimo lo storage flash richiesto da MongoDB.
+* Clonazione del database istantanea, efficiente in termini di spazio e conveniente, per configurare rapidamente ambienti dev/test o QA senza acquistare nuovo storage.
+* Backup e ripristino basati sulla tecnologia Snapshot efficiente in termini di spazio di NetApp e sulla replica remota nel cloud.
+* Scalabilità dell'array AFF scale-up e scale-out, che espande lo storage in modo modulare con MongoDB.
+* Operazioni senza interruzioni con elevata disponibilità, che garantiscono il massimo tempo di attività e prestazioni costanti, in particolare in caso di guasto del drive.
+* Implementazione di MongoDB in un ambiente eterogeneo, che offre flessibilità e ulteriori risparmi sui costi.
+* Gestione da un'unica interfaccia di backup, ripristino e clonazione con NetApp SnapCenter.
+

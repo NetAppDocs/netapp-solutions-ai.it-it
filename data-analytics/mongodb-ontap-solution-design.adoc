@@ -1,0 +1,84 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-solution-design.html 
+keywords: mongodb, sharded cluster, mongos, config server, storage layout, aff-a30 
+summary: 'Questa pagina descrive l"architettura del cluster sharded di MongoDB, l"architettura validata e il layout dello storage su NetApp AFF.' 
+---
+= Progettazione della soluzione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa pagina descrive l'architettura di MongoDB, inclusi i suoi componenti e il layout, seguita dall'architettura convalidata e dall'architettura dello storage utilizzate in questa soluzione.
+
+
+
+[[mongodb-architecture]]
+== Architettura di MongoDB
+
+Lo sharding, o scalabilità orizzontale, divide un dataset e lo distribuisce su più server, o shard. Ogni shard è un database indipendente e, insieme, gli shard costituiscono un unico database logico. La figura seguente mostra come gli shard di una raccolta possono essere distribuiti su più server.
+
+.Frammenti sparsi su più server
+image:mongodb-ontap-002.png["Diagramma che mostra una raccolta divisa in shard distribuiti su più server."]
+
+Gli shard memorizzano i dati. In un cluster sharded di produzione, ogni shard è un set di repliche, che offre elevata disponibilità e coerenza dei dati.
+
+I router di query, o `mongos` istanze, si interfacciano con le applicazioni client e indirizzano le operazioni allo shard o agli shard appropriati. Un client invia richieste a un `mongos` router di query, che instrada le operazioni agli shard e restituisce i risultati al client. Un cluster sharded può contenere più di un `mongos` router di query per suddividere il carico di richieste del client, e la maggior parte dei cluster sharded ne ha più di uno.
+
+I server di configurazione (config server) memorizzano i metadati del cluster, che mappano il set di dati del cluster agli shard. Il router di query utilizza questi metadati per indirizzare le operazioni a shard specifici, come mostrato nella figura seguente.
+
+.Router di query (istanze mongos) che utilizzano i metadati per instradare i dati agli shard
+image:mongodb-ontap-003.png["Diagramma che mostra i router di query mongos che utilizzano i metadati del config server per instradare le operazioni agli shard."]
+
+
+NOTE: A partire da MongoDB 3.2, i server di configurazione per i cluster con sharding possono essere distribuiti come set di repliche e devono eseguire il motore di archiviazione WiredTiger. MongoDB 3.4 ha rimosso i server di configurazione con mirroring, quindi le versioni attuali di MongoDB richiedono che i server di configurazione siano distribuiti come set di repliche.
+
+
+
+[[validated-architecture]]
+== Architettura convalidata
+
+Questa soluzione utilizza un cluster sharded MongoDB virtualizzato su VMware vSphere. Seguendo le raccomandazioni di MongoDB per una configurazione di produzione, durante i test abbiamo implementato un cluster sharded con due shard. Ogni shard contiene un sottoinsieme dei dati di una collection e ogni shard è un replica set. Il cluster utilizza anche tre config server e due query router (`mongos` istanze), e MongoDB è configurato con il motore di archiviazione WiredTiger. WiredTiger gestisce il modo in cui i dati vengono memorizzati, sia in memoria che su disco, e crea i file di dati nella posizione  `--dbpath` o `storage.dbPath`.
+
+Per ulteriori informazioni, consulta la documentazione di MongoDB per link:https://www.mongodb.com/docs/manual/core/wiredtiger/["Storage engine WiredTiger"^] e link:https://docs.mongodb.org/manual/core/sharded-cluster-architectures-production/["Architettura del cluster di produzione"^].
+
+
+
+[[storage-architecture]]
+== Architettura di archiviazione
+
+Sei datastore NFS, che sono volumi NetApp a cui si accede tramite NFS versione 3 (NFSv3), sono sottoposti a provisioning sull'array all-flash NetApp AFF-A30. Il NetApp SnapCenter Plug-in for VMware vSphere (SCV) viene utilizzato per ospitare i vari componenti dell'architettura. La tabella seguente elenca questi componenti.
+
+[cols="10%,35%,20%,15%,20%"]
+|===
+| Numero di serie | Volume NetApp | ruolo MongoDB | Numero di server con questo ruolo | Formato del disco virtuale utilizzato nella convalida 
+
+
+| 1 | Volumi delle immagini del sistema operativo (ad esempio, `vol_vmOS_01` e `vol_vmOS_02`), condivisi da tutti i sistemi operativi | Server di query/router | 2 | Thick con azzeramento anticipato (.vmdk) 
+
+
+| 2 | Volumi delle immagini del sistema operativo (ad esempio, `vol_vmOS_01` e `vol_vmOS_02`), condivisi da tutti i sistemi operativi | Server di configurazione | 3 | Thick con azzeramento anticipato (.vmdk) 
+
+
+| 3 | Volumi delle immagini del sistema operativo (ad esempio, `vol_vmOS_01` e `vol_vmOS_02`), condivisi da tutti i sistemi operativi | server shard primari | 2 | Thick con azzeramento anticipato (.vmdk) 
+
+
+| 4 | Volumi delle immagini del sistema operativo (ad esempio, `vol_vmOS_01` e `vol_vmOS_02`), condivisi da tutti i sistemi operativi | Server di shard secondari | 4 | Thick con azzeramento anticipato (.vmdk) 
+
+
+| 5 | Volumi dei database primari (ad esempio, `vol_mdbdata_p_01` e `vol_mdbdata_p_02`) | Server di database degli shard primari | 2 | Thick con azzeramento anticipato (.vmdk) 
+
+
+| 6 | Volumi dei database secondari (ad esempio, `vol_mdbdata_s_01` per i primi server secondari di sharding e `vol_mdbdata_s_02` per i secondi server secondari di sharding) | Server di database degli shard secondari | 4 | Thick con azzeramento anticipato (.vmdk) 
+|===
+La convalida ha utilizzato dischi virtuali thick eager zeroed, che allocano e azzerano l'intero disco al momento della creazione anziché alla prima scrittura. Questo evita la latenza alla prima scrittura mentre i file di dati di MongoDB crescono e mantiene costante la latenza di scrittura. Il formato non è un requisito di MongoDB. Su ONTAP, l'efficienza dello storage mantiene basso il costo in termini di spazio dei blocchi azzerati e puoi valutare il thin provisioning per il tuo ambiente.
+
+La figura seguente mostra la configurazione dello storage. Il traffico del datastore NFS transita su due switch Ethernet per la ridondanza. Per le nuove implementazioni, usa una rete 25GbE o più veloce.
+
+.Disposizione dello storage su NetApp AFF-A30
+image:mongodb-ontap-004.png["Schema del layout dei volumi e dei datastore per le VM e i database MongoDB su AFF-A30."]

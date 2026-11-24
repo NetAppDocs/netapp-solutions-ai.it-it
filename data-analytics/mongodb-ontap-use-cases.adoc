@@ -1,0 +1,272 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-use-cases.html 
+keywords: mongodb, atlas, ops manager, digital advisor, snapcenter, use cases 
+summary: 'Questa pagina descrive due casi d"uso dei clienti: l"erogazione di Digital Advisor da MongoDB Atlas e il backup e il ripristino di MongoDB aziendale con Ops Manager e NetApp SnapCenter.' 
+---
+= Casi d'uso dei clienti
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa pagina descrive due casi d'uso che mostrano come il modello MongoDB e NetApp presentato in questo report si applichi nella pratica. Il primo mostra MongoDB al servizio di un servizio NetApp. Il secondo illustra come MongoDB Ops Manager protegge i database MongoDB e dove lo storage NetApp può trovarsi dietro i suoi archivi di snapshot. Entrambi sono descritti come modelli generalizzati. Dimensioni, pianificazioni, identità e versioni del prodotto sono state volutamente omesse.
+
+
+
+[[serving-netapp-digital-advisor-aiq-from-mongodb-atlas]]
+== Fornitura di NetApp Digital Advisor (AIQ) da MongoDB Atlas
+
+
+
+[[overview]]
+=== Panoramica
+
+Digital Advisor fornisce consulenza su rischi, capacità e aggiornamenti a clienti, partner e personale NetApp da MongoDB Atlas su AWS. Poiché Atlas contiene documenti preconfigurati con le relative regole di accesso, le pagine si caricano senza attendere l'analisi dei dati, ogni pubblico visualizza solo i propri dati e le azioni degli utenti persistono anche in caso di guasto di un nodo.
+
+
+
+[[why-mongodb]]
+=== Perché MongoDB
+
+[cols="40%,60%"]
+|===
+| Funzionalità di MongoDB | Cosa ottiene Digital Advisor 
+
+
+| Documenti flessibili con indici | Letture rapide che uniscono sistemi, volumi e rischi in un'unica query. 
+
+
+| Upsert in una raccolta da molti job | Ogni fonte si aggiorna secondo una propria pianificazione. 
+
+
+| Accedi ai campi di ciascun documento | Una visione d'insieme mirata a ciascun pubblico. 
+
+
+| Scritture di maggioranza e ripristino point-in-time | Le conferme e le misure di mitigazione permangono anche in caso di failover. 
+|===
+
+
+[[solution]]
+=== Soluzione
+
+.Architettura del livello di servizio AIQ
+image:mongodb-ontap-025.png["Architettura del livello di servizio di Digital Advisor su MongoDB Atlas, dalla telemetria di AutoSupport attraverso il data lake on-premises e i processi di aggiornamento fino alle raccolte di Atlas e al livello API."]
+
+Il flusso dei dati segue le seguenti fasi:
+
+. I sistemi installati caricano i dati di telemetria di AutoSupport su NetApp.
+. Un data lake locale prepara i dati e li espone come dataset virtuali.
+. I processi di aggiornamento pianificati eseguono l'upsert in blocco di ciascun dataset in una raccolta Atlas con write concern majority.
+. Un livello API su AWS legge Atlas, aggiunge il filtro di accesso a ogni query e serve gli utenti di Digital Advisor.
+. Un servizio di autorizzazione separato legge solo le raccolte di ruoli, utenti e token per creare il profilo utente.
+
+
+
+
+[[best-practices]]
+=== Best practice
+
+* *Usa majority e retryable writes* per ogni writer.
+* *Dichiara ogni indice nel codice.* Gli indici aggiunti manualmente possono essere eliminati al successivo deployment.
+* *Imposta solo i percorsi foglia di tua proprietà.* Se imposti un oggetto padre, cancelli i campi di proprietà di altri processi.
+* *Esegui la paginazione per chiave, non per offset,* e proietta solo i campi di cui hai bisogno.
+* *Esegui il backup di ciò che non può essere ricostruito*, verifica che il ripristino point-in-time copra lo stato dell'utente e testa il ripristino di una singola raccolta.
+
+
+
+
+[[enterprise-mongodb-backup-and-recovery-with-ops-manager]]
+== Backup e ripristino di MongoDB Enterprise con Ops Manager
+
+
+
+[[overview]]
+=== Panoramica
+
+Le organizzazioni che eseguono MongoDB come servizio su Kubernetes e macchine virtuali hanno bisogno di un unico modo per distribuire, monitorare, eseguire il backup e ripristinare ogni database. MongoDB Ops Manager e MongoDB Enterprise Operator lo forniscono. Questo caso d'uso descrive come lavorano insieme e dove lo storage NetApp può trovarsi dietro gli archivi Snapshot.
+
+
+
+[[problem-and-requirements]]
+=== Problema e requisiti
+
+[cols="31%,35%,34%"]
+|===
+| Sfida | Requisito | Valore per il cliente 
+
+
+| *I backup sono fondamentali.* Ogni database di produzione necessita di una copia ripristinabile. | *Backup sicuro e real-time* tramite un'unica interfaccia. | Ripristino da perdita o danneggiamento senza script personalizzati. 
+
+
+| *Piattaforme miste.* I database vengono eseguiti su Kubernetes e su VM. | *Un unico strumento* per distribuire, monitorare, aggiornare, eseguire il backup e scalare entrambi. | Un unico modello operativo per ogni database. 
+
+
+| *Provisioning manuale.* I set di repliche creati manualmente divergono. | *Implementazione dichiarativa* da un breve manifest. | Database identici ogni volta. 
+
+
+| *Visibilità.* Lo stato di salute del backup è difficile da vedere. | *Monitoraggio* con un'API REST per l'automazione. | I problemi si manifestano prima che sia necessario un ripristino. 
+
+
+| *Scelta dello storage.* Le dimensioni e la conservazione degli Snapshot variano a seconda del database. | *Archivi snapshot collegabili:* blockstore, S3 o file system. | Costi ed esigenze di ripristino abbinati per database. 
+|===
+
+
+[[solution]]
+=== Soluzione
+
+.Architettura di backup e ripristino con MongoDB Ops Manager
+image:mongodb-ontap-026.png["Architettura che mostra MongoDB Enterprise Operator, Ops Manager, l'agente di backup e gli archivi di snapshot blockstore, S3 e file system."]
+
+*Distribuisci.* L'Enterprise Operator monitora la presenza di un manifest del replica set e crea i membri. Una configurazione di progetto e un secret delle credenziali li collegano a Ops Manager.
+
+*Backup.* Ops Manager seleziona il nodo di snapshot. L'agente di backup apre un `$backupCursor`, copia i file di dati e li invia a Ops Manager. Ops Manager li scrive nel blockstore, nell'archivio S3 o nell'archivio del file system.
+
+*Ripristino.* L'utente richiede un collegamento dello snapshot e Ops Manager crea un'attività di ripristino. Lo snapshot viene trasmesso in streaming dall'archivio al server di destinazione. Un'utilità di ripristino avvia un database temporaneo, recupera l'oplog e lo applica allo snapshot.
+
+*Compatibilità NetApp.* Per i componenti di Ops Manager vengono proposte tre opzioni NetApp. Si tratta di linee guida di progettazione da valutare e non convalidate in questo rapporto:
+
+[cols="31%,35%,34%"]
+|===
+| Componente Ops Manager | NetApp opzione | Perché prenderlo in considerazione 
+
+
+| Archivio S3 | NetApp StorageGRID (S3) | Archiviazione di oggetti con posizionamento dei dati basato su policy. 
+
+
+| Archivio del file system | NetApp ONTAP (NFS) | Gestione dei dati ONTAP. SnapCenter crea copie Snapshot del volume e SnapMirror le replica in un secondo sito o nel cloud. 
+
+
+| Database di applicazioni e di backup | NetApp ONTAP (NFS o iSCSI) con SnapCenter | Le copie Snapshot consentono alla piattaforma di backup di ripristinarsi rapidamente dopo un guasto. 
+|===
+
+
+[[use-netapp-snapcenter-with-ops-manager]]
+=== Usa NetApp SnapCenter con Ops Manager
+
+Ops Manager protegge MongoDB a livello di applicazione. NetApp SnapCenter aggiunge un secondo livello a livello di storage, con ONTAP Snapshot, SnapRestore, SnapMirror e la tecnologia FlexClone. I livelli si completano a vicenda e la configurazione consigliata esegue entrambi, come mostra la figura seguente.
+
+
+NOTE: Questa sezione fornisce linee guida di progettazione da valutare. Utilizza lo stesso flusso di lavoro di Snapshot, SnapMirror e FlexClone delle procedure di SnapCenter in xref:mongodb-ontap-solution-validation.html[Validazione della soluzione].
+
+.Protezione a più livelli con Ops Manager e NetApp SnapCenter
+image:mongodb-ontap-027.png["Architettura di protezione a più livelli con Ops Manager che fornisce backup a livello di applicazione e SnapCenter che fornisce copie Snapshot e replica a livello di storage."]
+
+La tabella seguente suddivide il lavoro tra i due livelli.
+
+[cols="22%,39%,39%"]
+|===
+| Capacità | Ops Manager | SnapCenter 
+
+
+| Unità di backup | Un'istantanea del set di repliche da un cursore di backup, più una copia continua dell'oplog. | Una copia Snapshot dei volumi ONTAP che contengono i file di dati e il journal. 
+
+
+| Ripristino point-in-time | Sì. Ripristina un'istantanea e riproduci l'oplog fino a un momento specifico. | Al momento della copia Snapshot. Combinala con la riproduzione dell'oplog da Ops Manager per un ripristino più preciso. 
+
+
+| Velocità di recupero | Lo snapshot viene trasmesso in streaming dall'archivio al server di destinazione. | SnapRestore restituisce il volume senza copiare i dati. Misura il risultato sui tuoi dati. 
+
+
+| Programmazione e conservazione | Imposta per ogni progetto e per ogni database. | Impostato tramite policy per ciascun volume ONTAP. 
+
+
+| Clonazione | Ripristina su un nuovo server. | FlexClone volumi su richiesta, che condividono i blocchi con la copia Snapshot. 
+
+
+| Disaster recovery | Ripristina da archivi Snapshot replicati o remoti. | SnapMirror verso un secondo sito o verso Amazon FSx for NetApp ONTAP nel cloud. 
+
+
+| Ambito | Database su Kubernetes e VM che Ops Manager gestisce. | Volumi su ONTAP. I volumi persistenti Kubernetes necessitano di NetApp Trident protect. 
+|===
+La tabella seguente descrive tre modalità di implementazione di SnapCenter. Inizia con il modello A e passa al modello C dopo aver provato il ripristino.
+
+[cols="24%,39%,37%"]
+|===
+| Modello | Cosa SnapCenter protegge | Usalo per 
+
+
+| A. Proteggi l'infrastruttura di Ops Manager (inizia da qui) | Il volume di archiviazione del file system, il database dell'applicazione Ops Manager, il database di backup e l'archivio oplog. | Ripristino rapido della piattaforma di backup stessa e SnapMirror degli archivi verso un secondo sito o il cloud. 
+
+
+| B. Proteggi i volumi di dati di MongoDB | I volumi di dati e di registro di un membro secondario nascosto su ONTAP, come i datastore delle VM o i volumi NFS, iSCSI o FC. | Ripristina senza eseguire lo streaming di uno Snapshot completo e copie istantanee FlexClone per sviluppo/test e QA. 
+
+
+| C. Combinato (obiettivo raccomandato) | Modello B per il ripristino e la clonazione rapidi, con Ops Manager che continua a fornire ripristino point-in-time basato su oplog e policy su Kubernetes e VM. | Database di produzione che richiedono una procedura di ripristino: SnapRestore, quindi rispristino point-in-time di Ops Manager, quindi failover di SnapMirror. 
+|===
+*Coerenza dell'applicazione.* WiredTiger scrive un journal, quindi una copia Snapshot di un volume che contiene insieme i file di dati e il journal è coerente in caso di crash e  `mongod`lo ripristina all'avvio. Se si trovano su volumi diversi, considera le copie Snapshot come un unico gruppo di coerenza oppure metti il database in quiescenza con `fsyncLock` prima e rilascialo dopo. Vedi xref:mongodb-ontap-appendix.html#quiesce-and-balancer-commands[Appendice: Comandi di quiesce e bilanciamento] per i comandi che puoi adattare come pre-comandi e post-comandi.
+
+*Dove creare lo snapshot.* Esegui il backup di SnapCenter su un membro secondario nascosto (priorità 0), in modo che la copia Snapshot non entri in conflitto con il traffico dell'applicazione. Pianificalo in modo che non si sovrapponga al backup di Ops Manager sullo stesso membro.
+
+*Backup.* SnapCenter esegue il pre-comando, se necessario, e crea una copia Snapshot dei volumi di dati e journal in base al criterio. Esegue quindi il post-comando e avvia un aggiornamento SnapMirror verso il secondo sito o verso Amazon FSx for NetApp ONTAP nel cloud. Ops Manager continua il proprio backup del set di repliche e dell'oplog.
+
+*Ripristino.* Prima di usare questa procedura, verifica che il volume ONTAP sia dedicato al membro di destinazione e non contenga altri dischi VM o dischi del membro. Per un datastore condiviso, non ripristinare l'intero volume usando questa procedura per un singolo membro; pianifica invece un ripristino del disco specifico del membro da un FlexClone o un ripristino coordinato di tutti i consumer interessati. Arresta `mongod` sul membro di destinazione e usa SnapRestore per ripristinare il relativo volume dalla copia Snapshot scelta. Puoi anche montare prima un volume FlexClone per ispezionare i dati. Avvia `mongod`, e lascia che il membro rientri nel set di repliche. Per il ripristino point-in-time, ripristina la copia Snapshot su un server standalone e applica l'oplog da Ops Manager fino al momento scelto. Se la copia Snapshot è meno recente della finestra dell'oplog, il membro necessita di una sincronizzazione iniziale dal primario.
+
+*Percorso di ripristino.* Per un membro guasto, ripristina il suo volume con SnapRestore e lascia che si riallinei dal set di repliche integro. Per la perdita o la corruzione di dati logici già replicate sugli altri membri, usa un ripristino isolato o il rispristino point-in-time di Ops Manager; se reinserisci un membro ripristinato nel set di repliche attivo, vengono riprodotte le operazioni indesiderate. Usa la procedura di failover di SnapMirror già collaudata in caso di perdita del sito.
+
+*Obiettivi di ripristino.* Un membro ripristinato che si riunisce al set di repliche attivo raggiunge il suo stato corrente; il suo punto di ripristino non è l'ora dello Snapshot. Un ripristino Snapshot isolato recupera lo stato acquisito, mentre un rispristino point-in-time di Ops Manager usa lo snapshot e l'oplog per raggiungere un momento scelto. SnapRestore evita la copia dei dati, mentre un ripristino di Ops Manager trasmette lo snapshot in streaming, quindi i tempi di ripristino sono diversi. Questo report non fornisce valori misurati, quindi misura entrambi i percorsi sui tuoi dati.
+
+*Vincoli.* SnapCenter protegge MongoDB tramite il plug-in MongoDB supportato da NetApp, come descritto in xref:mongodb-ontap-solution-overview.html#snapcenter[NetApp SnapCenter]. Conferma che la topologia e le versioni di MongoDB siano supportate. Se non lo sono, esegui tramite l'API REST di ONTAP le stesse operazioni. SnapCenter non protegge direttamente i volumi persistenti di Kubernetes. Usa NetApp Trident protect per questi e mantieni Ops Manager come percorso di backup.
+
+
+
+[[benefits-to-the-customer]]
+=== Vantaggi per il cliente
+
+[cols="26%,74%"]
+|===
+| Vantaggio | Cosa cambia per il proprietario di database 
+
+
+| *Protezione* | Backup real-time e sicuri, con ripristino in uno snapshot selezionato più replay dell'oplog. 
+
+
+| *Coerenza* | Lo stesso manifest e lo stesso strumento distribuiscono ogni set di repliche. 
+
+
+| *Velocità* | Un breve manifest sostituisce la configurazione manuale e puoi richiedere un ripristino tramite un link. 
+
+
+| *Flessibilità* | Tre archivi di snapshot consentono a ciascun team di scegliere costo e conservazione. 
+
+
+| *Automazione* | L'API REST consente agli strumenti di orchestrazione di gestire la distribuzione, il backup e il ripristino. 
+|===
+
+
+[[netapp-values-in-this-design]]
+=== Valori di NetApp in questo progetto
+
+* *La protezione prima di tutto.* Ops Manager backup e ripristino sono integrati fin dal primo manifest e SnapCenter aggiunge copie Snapshot a livello di storage.
+* *Scelta dello storage.* Gli snapshot di Ops Manager possono essere salvati su StorageGRID tramite S3 o su un volume NFS ONTAP, che SnapCenter può anche proteggere.
+* *Operazioni affidabili.* Le credenziali si trovano in un segreto Kubernetes e ogni modifica è dichiarata nel codice.
+* *Ibrido per progettazione.* Lo stesso modello funziona su OpenShift, Kubernetes e macchine virtuali, on-premises o nel cloud.
+* *Ripristino e clonazione rapidi.* SnapRestore ripristina un volume membro da una copia Snapshot senza trasmettere i dati in streaming e FlexClone crea copie di sviluppo/test senza copiarlo.
+* *Disaster recovery.* SnapMirror replica le copie Snapshot in un secondo sito o in Amazon FSx for NetApp ONTAP nel cloud.
+
+
+
+
+[[best-practices]]
+=== Best practice
+
+* *Mantieni ogni manifest nel controllo di versione* e modifica il campo della versione per eseguire l'aggiornamento.
+* *Usa tre membri* per ciascun set di repliche, incluse l'applicazione Ops Manager e i database di backup.
+* *Memorizza la chiave API in un secret* e concedi solo l'accesso necessario.
+* *Scegli l'archivio snapshot in base alle esigenze di ripristino,* quindi dimensionalo per la conservazione.
+* *Mantieni integro l'archivio oplog,* perché il ripristino point-in-time ne ha bisogno.
+* *Avviso sugli snapshot obsoleti* utilizzando il monitoraggio di Ops Manager.
+* *Esercitati a eseguire il ripristino a intervalli regolari* e cronometralo.
+* *Limita chi può richiedere i link Snapshot,* e verifica prima lo spazio libero sul server di destinazione.
+* *Automatizza tramite l'API REST* con registrazione di audit e mantieni Ops Manager e gli agenti su versioni supportate.
+* Inizia con lo schema A e passa allo schema C dopo aver eseguito una prova di ripristino.
+* Crea le copie Snapshot di SnapCenter da un membro secondario nascosto e conservale al di fuori della finestra di backup di Ops Manager.
+* Metti i file di dati e il journal su un unico volume oppure metti in quiescenza il database `fsyncLock` prima della copia Snapshot e riattivalo dopo.
+* Assicurati che le copie Snapshot siano abbastanza recenti da rientrare nella finestra dell'oplog del set di repliche. In caso contrario, il membro ripristinato necessita di una sincronizzazione iniziale.
+* Esegui un test di failover di SnapMirror verso il secondo sito in base a una pianificazione prestabilita e registra quanto tempo richiede ciascun percorso di ripristino.
+* Verifica il supporto del plug-in SnapCenter per la tua versione di MongoDB prima di farvi affidamento e tieni gli script dell'API REST di ONTAP come soluzione di ripiego.
+

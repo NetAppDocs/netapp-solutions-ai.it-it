@@ -1,0 +1,61 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-references.html 
+keywords: mongodb, references, acknowledgements, additional information 
+summary: Questa pagina ringrazia coloro che hanno contribuito a questo rapporto ed elenca riferimenti e informazioni aggiuntive. 
+---
+= Ringraziamenti e riferimenti
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa pagina ringrazia coloro che hanno contribuito a questo rapporto e indica dove reperire ulteriori informazioni.
+
+
+
+[[acknowledgements]]
+== Ringraziamenti
+
+Gli autori ringraziano le seguenti persone per il loro contributo a questo rapporto:
+
+* Sheena Badani, Direttrice, Tecnologia e Partner VAR, MongoDB
+* Nilesh Bagad, Senior Product Manager, Big Data Analytics, NetApp
+* Scott Lane, responsabile senior dell'ingegneria dei carichi di lavoro, NetApp
+* Chris Lemmons, Direttore, Marketing tecnico DSG per i carichi di lavoro di elaborazione aziendale, NetApp
+* Sathish Thyagarajan, Ingegnere tecnico di marketing, team AI/Data Pipeline, NetApp
+* Kevin Hoke, Direttore, Ingegneria delle soluzioni, NetApp
+* Saji Joseph, Direttore, Ingegneria SW, NetApp
+* Ross Ackerman, Direttore senior della Customer Experience, NetApp
+* Mark Kwasnick, Architetto del software, Active IQ Analytics, NetApp
+* Dinaharan Ayyalusamy, Ingegnere senior DevOps, Ingegneria della piattaforma per sviluppatori, NetApp
+* Jeffrey Gonzales, Principal Solutions Engineer, NetApp
+* AJ Mahajan, Senior Director, Solutions Engineering, NetApp
+* Rodrigo Nascimento, Direttore Tecnico, Vortex TI
+
+
+
+
+[[references]]
+== Riferimenti
+
+Per ulteriori informazioni sui contenuti di questo documento, consulta i seguenti documenti e siti web:
+
+* link:https://www.mongodb.com/docs/manual/core/introduction/["Introduzione a MongoDB"^]
+* link:https://www.mongodb.com/docs/manual/["Il manuale di MongoDB"^]
+* link:https://www.mongodb.com/docs/manual/core/wiredtiger/["Storage engine WiredTiger"^]
+* link:https://docs.mongodb.org/manual/core/sharded-cluster-architectures-production/["Architettura del cluster di produzione"^]
+* link:https://docs.mongodb.org/manual/reference/program/mongoperf/["mongoperf"^]
+* link:https://www.mongodb.com/partners/netapp["MongoDB NetApp pagina partner"^]
+* link:https://github.com/brianfrankcooper/YCSB/wiki["YCSB"^]
+* link:http://www.netapp.com/us/products/storage-systems/all-flash-fas/["NetApp AFF"^]
+* link:https://docs.netapp.com/us-en/snapcenter/protect-nsp/netapp_supported_plugins_overview.html["NetApp plug-in SnapCenter per le applicazioni supportate da NetApp"^]
+* link:https://docs.netapp.com/us-en/ontap/peering/index.html["cluster ONTAP e peering SVM"^]
+* link:http://mysupport.netapp.com/["NetApp Supporto"^]
+
+
+Fai riferimento alla link:http://mysupport.netapp.com/matrix["NetApp Interoperability Matrix Tool (IMT)"^] per verificare che le versioni esatte del prodotto e delle funzionalità descritte in questo documento siano supportate per il tuo ambiente specifico. Il NetApp IMT definisce i componenti e le versioni del prodotto che puoi utilizzare per creare configurazioni supportate da NetApp. I risultati specifici dipendono dalla tua installazione in conformità con le specifiche pubblicate.

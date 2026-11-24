@@ -1,0 +1,547 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-solution-validation.html 
+keywords: mongodb, snapcenter, snapshot, flexclone, snapmirror, disaster recovery, ycsb, deduplication, compression, certification 
+summary: 'Questa pagina descrive come è stata convalidata la soluzione, inclusi la creazione del cluster, backup e ripristino, la clonazione, la replica e il disaster recovery, le prestazioni di YCSB e l"efficienza inline.' 
+---
+= Validazione della soluzione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa pagina descrive come abbiamo convalidato la soluzione end-to-end, concentrandoci sui principali vantaggi elencati nel xref:mongodb-ontap.html[Introduzione].
+
+
+NOTE: Le procedure di NetApp SnapCenter in questa pagina seguono la documentazione di SnapCenter e non facevano parte dei test di convalida di questo report. Utilizzano le funzionalità ONTAP Snapshot, SnapRestore, FlexClone e SnapMirror che abbiamo convalidato. Per ulteriori informazioni, vedi xref:mongodb-ontap-solution-overview.html#snapcenter[NetApp SnapCenter].
+
+
+
+[[build-the-mongodb-sharded-cluster]]
+== Crea il cluster sharded di MongoDB
+
+La distribuzione del cluster con sharding MongoDB prevede le seguenti attività:
+
+. Verifica le partizioni montate per il database MongoDB.
+. Verifica e avvia i membri del cluster di shard, crea le cartelle necessarie e imposta le autorizzazioni richieste. Il `mongod` processo inizia con le porte predefinite (27018 e 28018), oppure puoi specificare porte diverse.
+. Verifica che le cartelle del server di configurazione, come il percorso dei log (`/mongodb/data/configdb`) e il percorso del database (`/data/db`), esistano e abbiano `mongodb` permessi utente (700). Verifica che il `mongod` processo sia in esecuzione in modalità fork sulla porta corretta (27019).
+. Avvia il  `mongos`processo sul router MongoDB o application server e verifica che sia in ascolto sulla porta 27017.
+. Inizializza il set di repliche connettendoti al server primario dello shard MongoDB dall'application server di MongoDB.
+. Verifica lo stato del set di repliche da un membro dello shard.
+. Aggiungi uno shard dall'application server. Poi prova ad aggiungere lo stesso shard da un altro application server. Dovresti ricevere un messaggio che indica che lo shard esiste già.
+. Verifica lo stato dello sharding dall'application server.
+. Aggiungi un altro shard al cluster sharded esistente.
+. Verifica lo stato del cluster sharded eseguendo il  `sh.status()` comando dall'application server MongoDB.
+
+
+Per i passaggi dettagliati relativi a MongoDB, vedi xref:mongodb-ontap-appendix.html#mongodb-operations[Appendice: operazioni di MongoDB].
+
+
+
+[[back-up-and-restore-with-netapp-snapcenter]]
+== Backup e ripristino con NetApp SnapCenter
+
+NetApp SnapCenter utilizza la tecnologia Snapshot di NetApp, efficiente in termini di spazio, per eseguire il backup, il ripristino e la clonazione dell'ambiente di database MongoDB virtualizzato. Nei nostri test della tecnologia Snapshot di NetApp, il backup dell'intero ambiente ha richiesto meno di un minuto e anche il ripristino dei volumi di NetApp che ospitavano il database MongoDB ha richiesto meno di un minuto.
+
+MongoDB utilizza il motore di archiviazione WiredTiger in questa soluzione. Per ogni copia Snapshot, il backup esegue le seguenti operazioni:
+
+. Arresta il bilanciatore.
+. Esegui un `fsync` e blocca, se necessario.
+. Crea copie Snapshot NetApp di tutti i volumi utilizzati nella configurazione.
+. Se necessario, sblocca i database per le operazioni di scrittura.
+. Riavvia il bilanciatore.
+
+
+
+NOTE: Il motore di archiviazione WiredTiger non richiede un `fsync` e un blocco in scrittura su ogni shard e non richiede di sbloccare i database in seguito. Se usi il motore di archiviazione MMAPv1, devi eseguire un `fsync` e un blocco per le scritture su ogni shard, quindi sbloccarli. MongoDB 4.2 e versioni successive non includono MMAPv1.
+
+
+
+[[back-up-with-snapcenter]]
+[[snapcenter-backup]]
+=== Esegui il backup con SnapCenter
+
+NetApp SnapCenter offre una console centralizzata, il controllo degli accessi in base al ruolo e un plug-in per MongoDB che crea copie NetApp Snapshot coerenti con l'applicazione. Le dimensioni del database non influiscono sul backup Snapshot, la cui creazione richiede solo pochi secondi.
+
+La figura seguente mostra il flusso di lavoro di backup di SnapCenter.
+
+.Flusso di lavoro di backup di SnapCenter
+image:mongodb-ontap-028.png["SnapCenter flusso di lavoro di backup. Definisci una strategia di backup, aggiungi risorse, crea una policy di backup, crea un gruppo di risorse e associa le policy, esegui il backup della risorsa o del gruppo di risorse, monitora l'operazione di backup e visualizza i backup e i cloni correlati nella pagina Topologia."]
+
+Per proteggere il cluster MongoDB con SnapCenter:
+
+. Definisci la strategia di backup, inclusi il calendario di Snapshot e il periodo di conservazione. Un punto di partenza è conservare 24 copie Snapshot orarie, 30 giornaliere, 7 settimanali e 12 mensili.
+. Aggiungi la risorsa MongoDB. Nella pagina Resource Settings, inserisci le coppie chiave-valore personalizzate nella tabella seguente. I nomi delle chiavi personalizzate devono essere in lettere maiuscole.
++
+[cols="1,2"]
+|===
+| Chiave | Valore 
+
+
+| `MONGODB_APP_SERVER` | L'application server MongoDB (router). Usa questa chiave quando il tipo di risorsa è un cluster con sharding. 
+
+
+| `MONGODB_REPLICASET_SERVER` | Il membro del set di repliche. Usa questa chiave quando il tipo di risorsa è un set di repliche. 
+
+
+| `OPLOG_PATH` | Opzionale. Il percorso dell'oplog. Forniscilo qui o nel `MongoDB.properties` file. 
+
+
+| `MONGODB_AUTHENTICATION_TYPE` | `PLAIN` per l'autenticazione LDAP, o `None` per altri tipi di autenticazione. 
+|===
++
+Nel `MongoDB.properties` file, puoi anche impostare `DISABLE_STARTING_STOPPING_SERVICES`. Usa `N`, il valore predefinito, se il plug-in avvia e arresta i servizi MongoDB. Usa `Y` se li avvii e arresti manualmente.
+
+. Nella pagina Provide Storage Footprint, seleziona il sistema storage ONTAP e i volumi che contengono i dati MongoDB. Per questa soluzione, seleziona i quattro volumi del database (`n1_mdbdata_p_01`, `n1_mdbdata_s_02`, `n2_mdbdata_p_02`, e `n2_mdbdata_s_01`). SnapCenter non rileva automaticamente lo storage per queste risorse.
+. Crea una policy di backup. Nelle impostazioni dello script della policy, esegui il seguente comando sul router MongoDB o application server prima della copia Snapshot per arrestare il bilanciatore e il secondo comando dopo la copia Snapshot per riavviarlo:
++
+[listing]
+----
+mongosh --quiet --host mdb-ms-1 --port 27017 --eval 'sh.stopBalancer()'
+mongosh --quiet --host mdb-ms-1 --port 27017 --eval 'sh.startBalancer()'
+----
++
+Installa `mongosh` sull'host che esegue i comandi e adatta l'host, la porta e le opzioni di autenticazione alla tua implementazione.
+
+. Crea un gruppo di risorse che contenga le risorse MongoDB, allega la policy e, facoltativamente, crea una pianificazione.
+. Esegui il backup della risorsa o del gruppo di risorse, monitora l'operazione e visualizza i backup e i cloni correlati nella pagina Topologia.
+
+
+Per i passaggi dettagliati, consulta la seguente documentazione di SnapCenter:
+
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/add_resources_to_netapp_supported_plugins.html["Aggiungi risorse ai plug-in supportati da NetApp"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/create_policies_for_netapp_supported_plugins_resources.html["Crea criteri per le risorse dei plug-in supportati da NetApp"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/create_resource_groups_and_attach_policies.html["Crea gruppi di risorse e allega le policy"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/back_up_netapp_supported_plugins_resources.html["Esegui il backup delle risorse dei plug-in supportati da NetApp"^]
+
+
+
+
+[[restore-with-snapcenter]]
+[[snapcenter-restore]]
+=== Ripristina con SnapCenter
+
+Con la crescita di un database, le operazioni di backup e ripristino diventano più complesse. La tecnologia Snapshot di NetApp offre il modo più semplice ed efficiente per eseguire il backup e il ripristino di un database distribuito di qualsiasi dimensione. Quando i backup si basano su copie Snapshot, il ripristino di un database di grandi dimensioni composto da più shard dipende più dal tempo necessario per arrestare e riavviare i processi del database che dal ripristino dei dati stessi. Il ripristino da un backup Snapshot richiede spesso solo pochi secondi, o al massimo qualche minuto.
+
+Utilizza il plug-in per MongoDB di SnapCenter per ripristinare il database dai backup Snapshot creati da SnapCenter.
+
+La figura seguente illustra il flusso di lavoro di ripristino di SnapCenter.
+
+.SnapCenter workflow di ripristino
+image:mongodb-ontap-029.png["SnapCenter Flusso di lavoro di ripristino. Definisci una strategia di ripristino, ripristina la risorsa e monitora l'operazione di ripristino."]
+
+Per ripristinare la risorsa MongoDB con SnapCenter:
+
+. Definisci la strategia di ripristino. Per le risorse plug-in supportate da NetApp aggiunte manualmente, SnapCenter supporta due strategie:
++
+** *Ripristino completo della risorsa* ripristina tutti i volumi, qtree e LUN della risorsa.
+** Il ripristino a livello di file consente di ripristinare i file da volumi, qtree o directory, oppure solo dalle LUN selezionate.
++
+
+NOTE: Se ripristini una risorsa completa, le copie Snapshot più recenti della copia Snapshot selezionata sugli stessi volumi o qtree vengono eliminate e non possono essere recuperate. Anche qualsiasi altra risorsa ospitata sugli stessi volumi o qtree viene interessata. SnapCenter non può recuperare le risorse plug-in supportate da NetApp aggiunte manualmente.
+
+
+
+. In SnapCenter, seleziona *Risorse*, seleziona il plug-in MongoDB e quindi seleziona la risorsa. Nella vista *Gestisci copie*, seleziona il backup da ripristinare.
+. Nella pagina Ambito di ripristino, seleziona *Risorsa completa* o *Livello file*.
+. Nella pagina *Pre ops*, inserisci i comandi da eseguire prima del ripristino. Per questa soluzione, arresta i `mongod` processi sui server shard e smonta i volumi del database, come mostra l'esempio seguente.
+. Nella pagina *Post ops*, inserisci i comandi da eseguire dopo il ripristino. Per questa soluzione, monta i volumi, rimuovi il `mongod.lock` file e avvia i `mongod` processi sui server shard, come mostra l'esempio seguente.
+. Facoltativamente, configura le notifiche email, rivedi il riepilogo e quindi seleziona *Finish*.
+. Monitora l'operazione di ripristino selezionando *Monitor* > *Processi*, quindi verifica lo stato dello sharding e il numero di documenti nel database ripristinato.
+
+
+Per i passaggi dettagliati, consulta la seguente documentazione di SnapCenter:
+
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/restore_netapp_supported_plugins_resources.html["Ripristina le risorse dei plug-in supportati da NetApp"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/types_of_restore_strategies_supported_for_manually_added_netapp_supported_plugins_resources.html["Tipi di strategie di ripristino per le risorse del plug-in supportate da NetApp aggiunte manualmente"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/restore_a_resource_backup.html["Ripristina un backup della risorsa"^]
+
+
+L'esempio seguente dei nostri test rimuove la `c7` collection, arresta tutti `mongod` i processi in tutti gli shard, smonta i `/data` file system, ripristina i volumi, rimonta i file system, rimuove i file di blocco e riavvia tutti i processi:
+
+. Prima del ripristino, controlla il database e i relativi documenti da uno dei server applicativi. La `c7` raccolta nel `db7` database conteneva 144.569.144 documenti al momento del backup. Elimina la raccolta per simulare la perdita di dati e verifica che il conteggio sia pari a 0:
++
+[listing]
+----
+mongos> use db7;
+mongos> db.c7.count();
+144569144
+mongos> db.c7.drop();
+true
+mongos> db.c7.count();
+0
+----
+. Interrompi il `mongod` processo sui membri del set di repliche del primo shard  `mdb-srv-1`, `mdb-srv-10`, e `mdb-srv-11`) utilizzando lo script init o il `kill` comando e smonta il volume del database. Ad esempio, su `mdb-srv-1`:
++
+[listing]
+----
+[mongodb@mdb-srv-1 ~]$ pkill mongod
+[root@mdb-srv-1 ~]# umount /data
+----
+. Interrompi il `mongod` processo sui membri del set di repliche del secondo shard (`mdb-srv-2`, `mdb-srv-20`, e `mdb-srv-21`) e smonta i relativi volumi del database allo stesso modo.
+. Elimina i dischi virtuali esistenti (i volumi del database MongoDB) dalle macchine virtuali di entrambi gli shard, inclusi i server primario e secondario.
+. Ripristina tutti e quattro i volumi del database (`n1_mdbdata_p_01`, `n1_mdbdata_s_02`, `n2_mdbdata_p_02` e `n2_mdbdata_s_01`) dal backup, un volume alla volta.
+. Ricollega i volumi del database ripristinati come dischi esistenti ai server primari e secondari di ogni shard.
+. Monta i volumi.
+. Rimuovi il `mongod.lock` file dai volumi del database MongoDB montati.
+. Avvia il  `mongod`processo sui server shard e verifica che le  `mongod`porte (27018 e 28018) siano in ascolto. Ad esempio, su  `mdb-srv-1`:
++
+[listing]
+----
+[root@mdb-srv-1 ~]# mount /data
+[mongodb@mdb-srv-1 ~]$ cd /data/db_wt/
+[mongodb@mdb-srv-1 db_wt]$ rm -f mongod.lock
+[mongodb@mdb-srv-1 db_wt]$ mongod --replSet shard1/mdb-srv-10,mdb-srv-11 --journal --rest --shardsvr --fork --storageEngine wiredTiger --dbpath /data/db_wt --logpath /mongodb/data/mongod.log --directoryperdb
+----
+. Ripeti la procedura su `mdb-srv-10`, `mdb-srv-11`, `mdb-srv-2`, `mdb-srv-20` e `mdb-srv-21`. Monta il volume ripristinato, rimuovi il `mongod.lock` file e avvia il `mongod` processo per il set di repliche.
+. Verifica lo stato dello sharding e il numero di documenti nel database ripristinato. La `c7` raccolta torna a 144.569.144 documenti:
++
+[listing]
+----
+mongos> use db7
+mongos> show collections;
+c7
+mongos> db.c7.count();
+144569144
+----
+
+
+Questo esempio dimostra che puoi ripristinare un database MongoDB da copie NetApp Snapshot utilizzando la tecnologia NetApp SnapRestore.
+
+
+
+[[mongodb-cloning-for-devtest-and-qa]]
+== Clonazione di MongoDB per ambienti di sviluppo/test e controllo qualità
+
+I backup NetApp Snapshot di MongoDB in produzione ti consentono di creare ambienti di preproduzione o di sviluppo. Con la tecnologia NetApp FlexClone, puoi presentare a qualsiasi host clone volumi che contengono copie Snapshot. Questo approccio ti consente di creare rapidamente ambienti di sviluppo/test senza raddoppiare lo storage necessario. I cloni FlexClone offrono un modo rapido, scalabile ed efficiente per fornire ambienti di sviluppo/test on demand.
+
+
+
+[[clone-with-snapcenter]]
+[[snapcenter-clone]]
+=== Clona con SnapCenter
+
+Utilizza il plug-in SnapCenter per MongoDB per clonare i backup Snapshot che SnapCenter crea. Puoi clonare da un backup primario o secondario.
+
+Puoi utilizzare i cloni dei backup di MongoDB per i seguenti scopi:
+
+* Per testare la funzionalità rispetto alla struttura e al contenuto correnti del database durante lo sviluppo dell'applicazione.
+* Per estrarre e manipolare i dati, ad esempio quando popoli un data warehouse.
+* Per recuperare i dati cancellati o modificati per errore.
+
+
+La figura seguente illustra il flusso di lavoro di clonazione di SnapCenter.
+
+.SnapCenter flusso di lavoro di clonazione
+image:mongodb-ontap-030.png["SnapCenter workflow di clonazione. Clona il backup, monitora l'operazione di clonazione e, se necessario, dividi il clone."]
+
+Per clonare un backup di MongoDB con SnapCenter:
+
+. Assicurati di aver eseguito il backup della risorsa o del gruppo di risorse e che gli aggregati che ospitano i volumi siano presenti nell'elenco degli aggregati assegnati alla macchina virtuale di storage (SVM).
+. In SnapCenter, seleziona *Risorse*, seleziona il plug-in per MongoDB e quindi seleziona la risorsa. Nella vista *Gestisci copie*, seleziona il backup primario o secondario e quindi seleziona l'icona del clone.
+. Nella pagina Locations, seleziona il server di clonazione, ovvero l'host su cui è montato il clone e su cui è installato il plug-in. L'host di origine è quello predefinito. Se esegui la clonazione sullo stesso host di origine, devi immettere un suffisso di clonazione, ad esempio `_clone`, in modo che la risorsa clonata sia univoca. In caso contrario, l'operazione non andrà a buon fine.
+. Nella pagina Scripts, inserisci i comandi pre-clone e post-clone e il comando mount per il volume clonato. Per questa soluzione, utilizza questi comandi per rimuovere i `.lck` file dal volume del database clonato, assegnare nuovi indirizzi IP, aggiornare `/etc/hosts` e riavviare i processi MongoDB nella rete clone isolata, come mostra l'esempio seguente.
+. Facoltativamente, configura le notifiche email, rivedi il riepilogo e quindi seleziona *Finish*.
+. Monitora l'operazione di clonazione selezionando *Monitor* > *Jobs*. Se necessario, separa il clone dalla copia Snapshot padre.
+
+
+Collega le macchine virtuali clonate a una rete isolata in modo che non possano raggiungere gli host MongoDB di produzione e riserva capacità di archiviazione per la crescita dei cloni.
+
+Per i passaggi dettagliati, consulta la seguente documentazione di SnapCenter:
+
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/clone_netapp_supported_plugins_resource_backups.html["Clona i backup delle risorse dei plug-in supportati da NetApp"^]
+* link:https://docs.netapp.com/us-en/snapcenter-60/protect-nsp/clone_from_a_backup.html["Clona da un backup"^]
+
+
+L'esempio seguente, tratto dai nostri test, clona tutti i database presenti su tutti gli shard server in nuovi shard server. In questo esempio, cloni anche i volumi del sistema operativo.
+
+. Crea volumi FlexClone per il sistema operativo e i volumi del database da una copia Snapshot specifica.
+. Crea un datastore sui server VMware che includa il sistema operativo clonato e i volumi del database.
++
+image:mongodb-ontap-008.png["Datastore VMware creato da un volume clonato del sistema operativo."]
+
++
+
+NOTE: Le schermate e i percorsi dei menu di VMware in questa procedura provengono da una versione precedente di VMware vSphere e ESXi. Le schermate e i nomi dei menu sono diversi nelle versioni correnti di VMware vSphere e ESXi. I passaggi sono gli stessi, quindi segui la documentazione VMware per la tua versione.
+
++
+image:mongodb-ontap-009.png["Datastore VMware creato da un volume di database clonato."]
+
+. Crea la macchina virtuale clonata dal datastore, in base al `.vmx` file:
++
+.. Seleziona il datastore che hai creato nel passaggio precedente.
+.. Trova il `.vmx` file.
+.. Registra la VM.
+.. Assegna un nome alla VM clonata nel formato `cl_<old VM name>`.
+.. Seleziona il cluster e il server VMware per completare la creazione della macchina virtuale clonata.
+
+
+. La VM clonata (appena registrata) accede al file del database `.vmdk` da un altro volume di database clonato. Verifica che il `.vmdk` file sia identificato come disco esistente. In caso contrario, nella VM clonata, seleziona *Modifica > Impostazioni > Rimuovi disco > Conferma*. Assicurati di non rimuovere il disco dal repository.
+. Rimuovi i  `.lck-<16 alphanumeric characters>`file dal volume del database clonato. Monta il volume clonato nel server VMware o Linux e rimuovi i  `.lck`file:
++
+[listing]
+----
+[root@stlrx300s8-9:/vmfs/volumes/24631f70-b7e80cce/mdb-srv-1] ls -la
+-rwxrwxr-x 1 root root 84 Dec 18 14:41 .lck-be54694500000000
+-rwxrwxr-x 1 root root 84 Dec 18 2015 .lck-be546a4500000000
+-rw------- 1 root root 1088516510720 Dec 18 14:41 mdb-srv-1-flat.vmdk
+-rw------- 1 root root 475 Nov 22 17:51 mdb-srv-1.vmdk
+[root@stlrx300s8-9:/vmfs/volumes/24631f70-b7e80cce/mdb-srv-1] rm -fr .lck-be546*
+----
+. Prima di avviare qualsiasi macchina virtuale clonata, collega la sua scheda di rete a un gruppo di porte isolato che non possa raggiungere gli host MongoDB di produzione.
+. Accendi le VM clonate e usa la console della VM per assegnare nuovi indirizzi IP e aggiornare `/etc/hosts` tutti i membri clonati prima di avviare MongoDB. Mantieni i nomi host solo all'interno della rete isolata del clone.
+. Riavvia i server di configurazione, applicazione e replica set o sharding di MongoDB con i nuovi indirizzi IP delle macchine virtuali clonate.
+
+
+Questa procedura crea una copia clonata funzionante del database MongoDB di produzione. Il clone è isolato, quindi puoi usarlo per scritture, risoluzione dei problemi, sviluppo o test. FlexClone condivide i blocchi invariati con la copia Snapshot padre, evitando una copia completa iniziale dei dati. I blocchi nuovi e modificati consumano spazio di archiviazione aggiuntivo, quindi riserva capacità per la crescita del clone.
+
+
+
+[[replicate-to-amazon-fsx-for-netapp-ontap-for-disaster-recovery]]
+== Esegui la replica in Amazon FSx for NetApp ONTAP per il disaster recovery
+
+Amazon FSx for NetApp ONTAP è un servizio AWS completamente gestito che esegue NetApp ONTAP. AWS gestisce il file system e l'infrastruttura sottostante, e ottieni la stessa gestione dei dati ONTAP fornita dall'array AFF on-premises. FSx for ONTAP supporta l'accesso NFS, SMB e iSCI e include copie Snapshot, volumi FlexClone, efficienza dello storage e replica SnapMirror. Poiché è ONTAP, puoi replicare i volumi MongoDB dall'array AFF on-premises a FSx for ONTAP con SnapMirror e usarlo come destinazione di disaster recovery.
+
+Crei e gestisci il file system utilizzando AWS Management Console, AWS CLI o AWS API. Gestisci le risorse ONTAP, come storage virtual machines, volumi e relazioni di SnapMirror, con ONTAP CLI, ONTAP REST API, ONTAP System Manager o NetApp Console.
+
+
+NOTE: La convalida originale utilizzava un'istanza ONTAP basata su software in AWS e la relativa console web. I passaggi di SnapMirror sono gli stessi con FSx for ONTAP, ma le schermate di gestione sono diverse. Per ulteriori informazioni, consulta xref:mongodb-ontap-solution-overview.html#amazon-fsx-for-ontap[Amazon FSx for NetApp ONTAP].
+
+
+
+[[disaster-recovery-validation-to-the-cloud]]
+== Validazione del disaster recovery nel cloud
+
+Questa soluzione protegge i dati di MongoDB utilizzando SnapMirror per replicarli in Amazon FSx for NetApp ONTAP. La connettività di rete tra il cluster on-premises e la VPC, ad esempio una VPN o AWS Direct Connect, deve consentire il traffico intercluster. La replica richiede le seguenti attività:
+
+. Nella console Amazon FSx, apri il file system e annota gli indirizzi IP degli endpoint intercluster.
+. Crea una cluster peer relationship sul cluster ONTAP on-premises.
+. Crea la relazione peer sul file system FSx for ONTAP.
+. Configurare e inizializzare una relazione di SnapMirror.
+
+
+Nella convalida originale, la relazione di SnapMirror e lo stato della replica mostravano quanto segue:
+
+* Una relazione di volume, dal `n1_mdbdata_p_01` volume sul cluster AFF on-premises a un volume mirror (`mongodb_n1_mdbdata_p_01_mirror`) sull'istanza ONTAP in AWS.
+* Una relazione integra nello stato SnapMirrored, con uno stato di trasferimento inattivo, il `MirrorLatest` criterio e la `mongodbbackup` pianificazione del trasferimento.
+* 559GB di capacità replicata, senza trasferimenti in corso e senza relazioni non riuscite.
+* L'ultimo trasferimento è stato un aggiornamento senza errori, e il tempo di ritardo ha mostrato quanto la destinazione fosse indietro rispetto all'origine.
+* Due ambienti, il cluster AFF on-premises e l'istanza ONTAP in AWS, con la capacità allocata su ciascun lato.
+
+
+Puoi verificare le stesse informazioni nella console AWS, in ONTAP System Manager o in NetApp Console per il tuo file system FSx for ONTAP.
+
+Per convalidare il ripristino di emergenza:
+
+. Verifica che lo stato di SnapMirror sia `snapmirrored` e che lo stato della relazione sia `healthy`.
+. Abilita il disaster recovery per la relazione di SnapMirror:
++
+.. Crea un'istanza del sistema operativo Linux su Amazon EC2 e installa il database MongoDB su di essa, proprio come nel database di produzione.
+.. Sul file system FSx for ONTAP, metti in quiescenza e interrompi la relazione di SnapMirror.
+.. Crea un volume FlexClone dal volume di destinazione.
+.. Monta i volumi del database primario e secondario sulle istanze del sistema operativo appropriate.
+.. Avvia i server di configurazione, i server di sharding primario e secondario e il server applicativo o di query `mongod` e `mongos` i relativi processi usando lo script di inizializzazione o i comandi CLI.
+.. Verifica che il database e i documenti siano presenti fino all'ultima copia Snapshot replicata correttamente e che il nuovo database di disaster recovery sia ancora scrivibile. Annota l'ora dell'ultimo trasferimento per determinare il punto di ripristino.
+
+
+
+
+
+
+[[performance-and-certification-validation]]
+== Convalida delle prestazioni e della certificazione
+
+
+
+[[certification-validation]]
+=== Convalida della certificazione
+
+Per convalidare l'interoperabilità dello storage NetApp con MongoDB, abbiamo completato il processo di certificazione MongoDB. Per la convalida della certificazione, abbiamo utilizzato un array all-flash AFF-A30 collegato tramite uno switch Fibre Channel a un server x86 con 24 core e 128 GB di RAM che eseguiva il sistema operativo RHEL 7.1. Abbiamo installato MongoDB Enterprise v3.2 sul server RHEL. Queste versioni riflettono i test originali. Per una nuova implementazione, usa un sistema operativo e una release di MongoDB attualmente supportati.
+
+Con questa configurazione, il sistema storage NetApp ha superato tutti i test di certificazione MongoDB ed è stato elencato come piattaforma certificata MongoDB al momento del test. Per ulteriori informazioni, consulta link:https://www.mongodb.com/partners/netapp["MongoDB NetApp pagina partner"^]. Controlla quella pagina per lo stato corrente della certificazione.
+
+
+NOTE: La certificazione ha utilizzato un server fisico connesso all'AFF-A30 tramite Fibre Channel, che è storage a blocchi. Non copre la progettazione del datastore NFS che ospita le VM MongoDB nell'xref:mongodb-ontap-solution-design.html[progettazione della soluzione].
+
+Oltre ai test di certificazione, abbiamo convalidato le prestazioni di MongoDB con lo storage NetApp utilizzando il framework di test YCSB.
+
+
+
+[[performance-validation-with-ycsb]]
+=== Validazione delle prestazioni con YCSB
+
+
+NOTE: I test YCSB sono stati eseguiti su tre server fisici che utilizzano LUN Fibre Channel, non sulla configurazione virtualizzata basata su NFS nel xref:mongodb-ontap-solution-design.html[progettazione della soluzione]. I risultati mostrano ciò che AFF-A30 può offrire a MongoDB sotto carico elevato e non rappresentano una misura della progettazione del datastore NFS. Testa la tua configurazione e il tuo protocollo per dimensionare un'implementazione.
+
+Yahoo! Cloud Serving Benchmark (YCSB) è un framework e un set comune di carichi di lavoro per valutare le prestazioni di diversi archivi di tipo chiave-valore e cloud serving. È costituito da due componenti:
+
+* Il client YCSB, un workload generator estensibile.
+* I carichi di lavoro principali, ovvero un insieme di scenari di carico di lavoro eseguiti dal generatore.
+
+
+Abbiamo selezionato i carichi di lavoro A, B, C e una versione personalizzata di C tra i sei carichi di lavoro principali:
+
+* *Workload A* è un carico di lavoro con molti aggiornamenti, con una ripartizione 50/50 tra letture e scritture. Un esempio di applicazione è un archivio di sessioni che registra le azioni recenti.
+* *Workload B* è un carico di lavoro prevalentemente di lettura con una ripartizione 95/5 tra letture e scritture. Un esempio di applicazione è l'etichettatura delle foto, dove l'aggiunta di un tag rappresenta un aggiornamento, ma la maggior parte delle operazioni consiste nella lettura dei tag.
+* *Workload C* è un carico di lavoro di sola lettura con il 100% di operazioni di lettura. Un esempio di applicazione è una cache dei profili utente, in cui i profili vengono creati altrove, ad esempio nelle implementazioni Hadoop.
+* *Il workload personalizzato C* è un workload di sola lettura che abbiamo creato perché YCSB è destinato principalmente a testare le prestazioni del database e non è progettato per stressare il livello di I/O del database. Mostra il throughput e il tempo di risposta che puoi aspettarti da un AFF-A30 quando è sottoposto a un carico elevato di richieste di I/O dell'applicazione.
+
+
+Durante la fase di validazione, il database conteneva 700GB di dati. Ogni documento ha una dimensione di 1.000 byte e contiene 10 campi. Lo strumento YCSB ha caricato i dati.
+
+.Set di repliche utilizzato per la validazione
+image:mongodb-ontap-012.png["Per la validazione di YCSB è stato utilizzato un MongoDB replica set con un primario e due secondari."]
+
+
+
+[[storage-architecture-used-for-ycsb]]
+=== Architettura storage utilizzata per YCSB
+
+Abbiamo utilizzato tre server fisici per creare un set di repliche MongoDB primario, secondario, secondario (PSS).
+
+.Architettura storage utilizzata per YCSB
+image:mongodb-ontap-013.png["Tre server RHEL, ciascuno con due connessioni Fibre Channel da 16 Gbps a uno switch FC, che a sua volta si connette tramite quattro collegamenti Fibre Channel da 16 Gbps a una coppia HA AFF-A30 a due nodi che esegue ONTAP 9.1 con 24 SSD da 800 GB."]
+
+Ogni server ha la seguente configurazione:
+
+* 256 GB di RAM
+* Due processori Intel Xeon E5-2630 v2 a 2,60 GHz (24 core totali)
+* Due porte Fibre Channel da 16Gbps
+* Server MongoDB installati con Red Hat Enterprise Linux 7.2 o versioni successive
+* Brocade switch Fibre Channel
+
+
+Lo storage controller è una coppia HA AFF-A30. Ogni controller dispone di:
+
+* 16 core
+* 128GB di cache
+* 8GB di NVMEM
+* 1 TB Flash Cache
+* Quattro porte Fibre Channel da 16 Gbps
+* Metà di uno shelf DS2246 con 24 SSD da 800GB
+
+
+Abbiamo creato il file system per il set di repliche come segue:
+
+. Abbiamo creato quattro volumi per ogni storage controller AFF-A30, per un totale di otto volumi. Ogni volume ha una capacità di 386 GB.
+. Ciascun volume conteneva tre LUN da 128 GB ciascuno. Abbiamo assegnato un LUN di ogni volume al server primario e gli altri due LUN ai server secondari.
+. Su ciascun server, abbiamo creato un gruppo di volumi logici a partire da otto LUN e successivamente abbiamo creato un volume logico con striping su tutti e otto i LUN del gruppo di volumi.
+. Abbiamo creato il file system XFS sul volume logico con striping.
+
+
+.Struttura di archiviazione su AFF-A30 e livelli del file system
+image:mongodb-ontap-014.png["Disposizione dei volumi e delle LUN sull'AFF-A30."] image:mongodb-ontap-015.png["Livelli del file system, dalle LUN al file system XFS."]
+
+
+
+[[ycsb-performance-testing]]
+=== Test delle prestazioni YCSB
+
+Abbiamo eseguito i seguenti test sui carichi di lavoro A, B e C di YCSB:
+
+* Ogni istanza di YCSB viene eseguita su un singolo database.
+* Il test inizia con un numero di thread YCSB pari a 8.
+* Il numero di thread aumenta finché la latenza non aumenta e le operazioni al secondo non diminuiscono.
+* Le metriche delle prestazioni di YCSB vengono raccolte dall'output di YCSB al termine di ogni esecuzione.
+
+
+Man mano che YCSB opera sui dati, il carico sul server aumenta gradualmente. Dopo che l'indice della raccolta è stato caricato nella memoria del server, tutte le letture vengono servite dalla memoria e le scritture passano allo storage.
+
+.Carico di lavoro A: 50% lettura, 50% aggiornamento
+image:mongodb-ontap-016.png["Operazioni al secondo e latenza per il carico di lavoro A di YCSB con un numero crescente di thread."]
+
+Il seguente comando ha eseguito il carico di lavoro A. Lo abbiamo ripetuto con 8, 16, 32 e 64 thread:
+
+[listing]
+----
+/root/YCSB/bin/ycsb run mongodb -s -P /root/YCSB/workloads/workloada -p mongodb.url="mongodb://mongodb-s1:27017/ycsb1" -p operationcount=120000000 -p maxexecutiontime=1800 -threads 16
+----
+.Carico di lavoro B: 95% di lettura, 5% di aggiornamento
+image:mongodb-ontap-017.png["Operazioni al secondo e latenza per il carico di lavoro B di YCSB all'aumentare del numero di thread."]
+
+Il comando seguente ha eseguito il carico di lavoro B. L'abbiamo ripetuto con 8, 16, 32 e 64 thread:
+
+[listing]
+----
+/root/YCSB/bin/ycsb run mongodb -s -P /root/YCSB/workloads/workloadb -p mongodb.url="mongodb://mongodb-s1:27017/ycsb1" -p operationcount=120000000 -p maxexecutiontime=1800 -threads 16
+----
+.Carico di lavoro C: 100% lettura
+image:mongodb-ontap-018.png["Operazioni al secondo e latenza per il carico di lavoro C di YCSB all'aumentare del numero di thread."]
+
+Il seguente comando ha eseguito il carico di lavoro C:
+
+[listing]
+----
+/root/YCSB/bin/ycsb run mongodb -s -P /root/YCSB/workloads/workloadc -p mongodb.url="mongodb://mongodb-s1:27017/ycsb1" -p operationcount=120000000 -p maxexecutiontime=1800 -threads 16
+----
+Il carico di lavoro personalizzato C utilizza le opzioni YCSB `scanproportion` e `maxscanlength`. Queste opzioni consentono a YCSB di scorrere tutti i documenti restituiti dal cursore MongoDB. Con queste opzioni, le query inviate al database generano una notevole quantità di letture casuali a livello di storage.
+
+Misurato sullo storage, l'AFF-A30 ha gestito 175.400 IOPS con una latenza di 0.53ms, leggendo 2.1GBps di dati.
+
+.Carico di lavoro personalizzato C: lettura al 100%, throughput FCP
+image:mongodb-ontap-019.png["throughput Fibre Channel sull'AFF-A30 durante il carico di lavoro C personalizzato."]
+
+.Carico di lavoro personalizzato C: lettura al 100%, latenza FCP
+image:mongodb-ontap-020.png["Latenza Fibre Channel su AFF-A30 durante il workload C personalizzato."]
+
+.Carico di lavoro personalizzato C: 100% letture, throughput in GBps
+image:mongodb-ontap-021.png["Throughput in lettura in GBps sull'AFF-A30 durante il carico di lavoro C personalizzato."]
+
+Il seguente comando ha eseguito il workload personalizzato C:
+
+[listing]
+----
+/root/YCSB/bin/ycsb run mongodb -s -P /root/YCSB/workloads/workloadc -p mongodb.url="mongodb://mongodb-s1:27017/ycsb1" -p operationcount=120000000 -p maxexecutiontime=1800 -p scanproportion=1 -p updateproportion=0 -p readproportion=0 -p maxscanlength=8000 -threads 64
+----
+
+
+[[inline-efficiency]]
+=== Efficienza inline
+
+NetApp deduplicazione e compressione sono tecnologie di efficienza dello storage inline che aumentano la capacità effettiva delle unità SSD e riducono il costo effettivo per gigabyte. Le efficienze dello storage inline possono anche migliorare le prestazioni del sistema, perché vengono scritti meno blocchi fisici per memorizzare una determinata quantità di dati logici. La deduplicazione inline e la compressione inline sono due componenti chiave di NetApp AFF che ti consentono di memorizzare la massima quantità di dati al minor costo possibile. Queste tecnologie complementari lavorano insieme per ottenere un risparmio ottimale.
+
+
+
+==== Deduplicazione
+
+La deduplicazione riduce i requisiti di capacità dello storage eliminando i blocchi di dati ridondanti, come illustrato nella figura seguente. NetApp deduplication migliora l'efficienza dello storage individuando blocchi di dati identici da 4 KB in un volume NetApp FlexVol e sostituendo i blocchi identici con riferimenti a un singolo blocco condiviso. Prima di rimuovere i blocchi, esegue un controllo di verifica a livello di byte per confermare che i blocchi siano identici. Questo controllo previene potenziali problemi relativi alle collisioni hash.
+
+.Ridurre i requisiti di capacità dello storage tramite la deduplicazione
+image:mongodb-ontap-022.png["Diagramma che mostra blocchi identici sostituiti da riferimenti a un unico blocco condiviso."]
+
+NetApp AFF supporta la deduplicazione sia come operazione inline che come operazione di post-elaborazione. Quando i dati scritti entrano nel sistema, la deduplicazione inline elimina i blocchi duplicati presenti in memoria, riducendo così lo spazio necessario per l'archiviazione dei dati.
+
+Se la deduplicazione post-processo è abilitata, recupera spazio aggiuntivo analizzando i dati esistenti alla ricerca di duplicati ed eliminandoli. Per impostazione predefinita, i sistemi AFF abilitano sia la deduplicazione inline sia la deduplicazione inline dei blocchi zero. La deduplicazione inline dei blocchi zero rileva i blocchi zero inline e li deduplica prima che vengano scritti su disco.
+
+
+
+==== Compressione
+
+NetApp compression fornisce una compressione dei dati trasparente a livello di file. Non comprime l'intero file come un singolo flusso contiguo di byte, perché ciò renderebbe eccessivamente onerosa la gestione di piccole operazioni di lettura o sovrascrittura su una parte del file. L'intero file dovrebbe essere letto dal disco e decompresso prima di poter soddisfare la richiesta, il che risulta particolarmente oneroso per i file di grandi dimensioni.
+
+Per evitare questo problema, la compressione dei dati di NetApp comprime un piccolo gruppo di blocchi consecutivi, noto come gruppo di compressione. Quando arriva una richiesta di lettura o di sovrascrittura, è necessario leggere solo quel piccolo gruppo di blocchi, non l'intero file. Questo approccio ottimizza le prestazioni di lettura e sovrascrittura e consente una maggiore scalabilità delle dimensioni dei file compressi.
+
+NetApp supporta due tipi di compressione:
+
+* Compressione adattiva (dimensione del gruppo di compressione 8K)
+* Compressione secondaria (dimensione del gruppo di compressione 32K)
+
+
+La compressione adattiva è più adatta a carichi di lavoro costituiti principalmente da scritture casuali o da un mix di scritture sequenziali e casuali. La compressione secondaria è più adatta a carichi di lavoro costituiti principalmente da grandi operazioni di I/O sequenziali (32K o superiori).
+
+La compressione è supportata solo come operazione inline sui sistemi AFF e la compressione inline adattiva è abilitata per impostazione predefinita per tutti i nuovi volumi sui sistemi AFF. Se sono abilitate sia la compressione che la deduplicazione, la compressione viene eseguita per prima, seguita dalla deduplicazione. Puoi abilitare o disabilitare entrambe a livello di FlexVol volume.
+
+I risultati nella prima delle figure seguenti mostrano le statistiche di efficienza dello storage di MongoDB in esecuzione con il `mongoperf` workload sui controller All Flash FAS. La seconda figura indica un rapporto di riduzione dei dati superiore a 15:1 con deduplicazione inline e compressione inline.
+
+.Statistiche di efficienza del volume da Perfstat
+image:mongodb-ontap-023.png["Output di Perfstat che mostra le statistiche di efficienza del volume per i volumi MongoDB."]
+
+.Riduzione dei dati di oltre 15:1 con deduplicazione inline e compressione inline
+image:mongodb-ontap-024.png["Output dell'efficienza dello storage che mostra un rapporto di riduzione dei dati superiore a 15:1."]
+
+
+NOTE: Grazie alle funzionalità di deduplicazione e compressione inline, NetApp All Flash FAS ha dimostrato un rapporto di riduzione dei dati superiore a 15:1 durante i test. Il `mongoperf` carico di lavoro scrive molti zeri nelle operazioni di lettura e scrittura, quindi l'efficienza dello storage potrebbe variare a seconda del tipo e della quantità di dati nella tua implementazione.

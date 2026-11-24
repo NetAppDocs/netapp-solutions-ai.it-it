@@ -1,0 +1,35 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-summary.html 
+keywords: mongodb, ontap, summary, conclusion 
+summary: Questa pagina riassume i vantaggi comprovati per MongoDB su NetApp ONTAP. 
+---
+= Riepilogo
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa architettura di riferimento fornisce una soluzione end-to-end per distribuire in modo efficiente un database MongoDB NoSQL virtualizzato e scale-out sull'infrastruttura dati intelligente di NetApp. Nell'architettura testata, che combinava la tecnologia di storage di NetApp con VMware vSphere, le VM e i database MongoDB erano ospitati su un array AFF scale-out di NetApp. NetApp SnapCenter gestisce i backup e SnapMirror li replica in Amazon FSx for NetApp ONTAP in AWS per il disaster recovery.
+
+Questa soluzione ha confermato i seguenti vantaggi principali:
+
+* Prestazioni elevate e prevedibili con latenza costantemente bassa, che garantiscono tempi di risposta rapidissimi alle applicazioni di analisi basate su MongoDB più esigenti.
+* Deduplicazione inline e compressione che rendono MongoDB su storage flash conveniente.
+* Clonazione istantanea del database, efficiente in termini di spazio, che velocizza la configurazione degli ambienti di sviluppo/test e QA senza richiedere nuovo storage.
+* Backup e ripristino basati su copie Snapshot NetApp efficienti in termini di spazio e replica remota verso il cloud.
+
+
+Oltre ai risultati della convalida, NetApp AFF completa MongoDB con le seguenti funzionalità chiave:
+
+* Un array all-flash scale-up e scale-out che ti consente di scalare lo storage in modo modulare con MongoDB.
+* Operazioni senza interruzioni che garantiscono la massima operatività e un'elevata disponibilità.
+
+
+Nei test delle performance YCSB, NetApp AFF ha ottenuto risultati eccellenti, dimostrando di essere un array all-flash dalle performance elevate e conveniente per espandere in modalità scale-out le implementazioni di MongoDB.
+
+Questo report descrive anche due casi d'uso dei clienti: l'erogazione di Digital Advisor da MongoDB Atlas e il backup e il ripristino aziendali con MongoDB Ops Manager. Per Ops Manager, fornisce indicazioni di progettazione, ancora da valutare, sull'aggiunta di NetApp SnapCenter per copie Snapshot a livello di storage, ripristino rapido e disaster recovery.

@@ -52,6 +52,8 @@ indexpage:
       url: stgr-splunkss-introduction.html
     - title: NetApp E-Series E5700 e Splunk Enterprise
       url: tr-4623.html
+    - title: MongoDB su NetApp ONTAP
+      url: mongodb-ontap.html
   - title: Risorse aggiuntive
     links:
     - title: Soluzioni diverse per strategie di analisi diverse

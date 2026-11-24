@@ -1,0 +1,92 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-solution-overview.html 
+keywords: mongodb, ontap, aff, snapcenter, fsx for ontap, netapp console 
+summary: 'Questa pagina descrive la soluzione end-to-end MongoDB sull"infrastruttura dati intelligente di NetApp e i prodotti NetApp utilizzati al suo interno.' 
+---
+= Panoramica della soluzione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Nella soluzione end-to-end mostrata nella figura seguente, MongoDB virtualizzato è ospitato su storage AFF-A30 NetApp e VMware vSphere. La stessa soluzione si applica anche allo storage AFF più recente. L'array AFF NetApp offre bassa latenza, deduplicazione inline e compressione inline per garantire prestazioni elevate e ridurre i requisiti di storage flash.
+
+NetApp SnapCenter software di backup fornisce il framework per richiamare copie Snapshot e cloni istantanei di NetApp. Queste creano copie a costo zero dell'intero ambiente da utilizzare per il backup e il ripristino. SnapCenter gestisce inoltre la replica remota dell'intero ambiente utilizzando SnapMirror in Amazon FSx for NetApp ONTAP in Amazon Web Services (AWS). I dati replicati possono essere utilizzati per il disaster recovery e negli ambienti dev/test.
+
+.Soluzione end-to-end per MongoDB su NetApp intelligent data infrastructure
+image:mongodb-ontap-001.png["Soluzione end-to-end per MongoDB su NetApp intelligent data infrastructure. Un set di repliche MongoDB on-premises viene eseguito su una coppia HA AFF A-Series ONTAP, che esegue la replica con SnapMirror in Amazon FSx for NetApp ONTAP in AWS e in un sito secondario AFF o FAS, il tutto gestito dal control plane cloud."]
+
+
+
+[[netapp-intelligent-data-infrastructure]]
+== NetApp infrastruttura dati intelligente
+
+NetApp intelligent data infrastructure è l'approccio attuale di NetApp alla gestione dei dati. Riunisce lo storage dei dati, i servizi dati e le operazioni dei workload tra i sistemi on-premises e i principali cloud pubblici, in modo che le organizzazioni possano gestire, proteggere, mettere in sicurezza e accedere ai propri dati nello stesso modo ovunque risiedano. Si basa sul concetto di NetApp Data Fabric utilizzato nelle edizioni precedenti di questo report.
+
+Per MongoDB, ciò significa che le funzionalità di gestione dei dati di ONTAP utilizzate in questo report, come le copie Snapshot, i cloni e la replica, si applicano allo stesso modo ai database su server fisici, infrastrutture virtualizzate e istanze cloud.
+
+
+NOTE: I nomi e le versioni dei prodotti riportati in questo documento riflettono la validazione originale e potrebbero differire dalle attuali offerte NetApp.
+
+
+
+[[netapp-all-flash-fas]]
+== NetApp All Flash FAS
+
+NetApp All Flash FAS (AFF) è una famiglia di sistemi storage all-flash di livello enterprise che eseguono ONTAP. L'attuale portafoglio AFF include i sistemi della serie A per carichi di lavoro sensibili alle prestazioni e i sistemi della serie C per flash ottimizzato per la capacità. La validazione in questo report ha utilizzato un AFF-A30 e le stesse funzionalità ONTAP sono disponibili sugli attuali modelli AFF.
+
+AFF offre le seguenti funzionalità per MongoDB:
+
+* Esegui database sensibili alla latenza su flash con tempi di risposta prevedibili.
+* Riduci la capacità flash necessaria utilizzando l'efficienza dei dati inline, tra cui la deduplicazione, la compressione e la compaction. Il risparmio effettivo dipende dai dati presenti nella tua implementazione.
+* Scala verticalmente o orizzontalmente come cluster e sposta i dati tra i nodi senza interruzioni.
+* Proteggi i dati con copie Snapshot di NetApp, SnapRestore e la replica di SnapMirror, integrate in ONTAP.
+* Gestisci i sistemi con ONTAP System Manager e automatizza le operazioni tramite l'API REST di ONTAP.
+
+
+Per ulteriori informazioni su AFF, consulta la link:http://www.netapp.com/us/products/storage-systems/all-flash-fas/["NetApp AFF"^] pagina del prodotto.
+
+
+
+[[amazon-fsx-for-netapp-ontap]]
+[[amazon-fsx-for-ontap]]
+== Amazon FSx for NetApp ONTAP
+
+Amazon FSx for NetApp ONTAP è un servizio AWS completamente gestito basato su ONTAP, quindi la stessa gestione dei dati ONTAP utilizzata sull'array AFF è disponibile per MongoDB in AWS. AWS gestisce il file system e tu gestisci volumi, copie Snapshot, cloni e relazioni SnapMirror con la console AWS, ONTAP CLI, ONTAP System Manager, NetApp Console o l'API REST di ONTAP.
+
+FSx for ONTAP fornisce le funzionalità ONTAP utilizzate in questo report: copie Snapshot, volumi FlexClone, replica SnapMirror e funzionalità di efficienza dei dati come deduplicazione, compressione e compaction. In questa soluzione, FSx for ONTAP è la destinazione di SnapMirror per backup e disaster recovery dall'array AFF on-premises e l'origine per i cloni dev/test di MongoDB nel cloud.
+
+La convalida originale ha utilizzato un'istanza ONTAP basata su software in AWS. Conferma dimensionamento, prestazioni e disponibilità delle funzionalità per la tua implementazione di FSx for ONTAP.
+
+
+
+[[netapp-console]]
+== NetApp Console
+
+NetApp Console offre un unico control plane per gestire i dati negli ambienti ONTAP on-premises e cloud. Viene utilizzata per individuare e gestire Amazon FSx for NetApp ONTAP e i sistemi ONTAP on-premises.
+
+NetApp Console offre le seguenti funzionalità principali:
+
+* Semplifica il rilevamento e la gestione dei file system Amazon FSx for NetApp ONTAP.
+* Offre un punto di controllo centralizzato per i sistemi ONTAP on-premises e nel cloud.
+* Configura e monitora la replica SnapMirror tra l'array AFF on-premises e cloud ONTAP per il backup e il disaster recovery.
+* Fornisce servizi di backup e ripristino per i volumi ONTAP.
+* Supporta ambienti ibridi che includono ONTAP on-premises e Amazon FSx for NetApp ONTAP.
+
+
+
+
+[[netapp-snapcenter]]
+[[snapcenter]]
+== NetApp SnapCenter
+
+NetApp SnapCenter è il software unificato e scalabile di NetApp per la protezione dei dati coerente con l'applicazione in ambienti fisici e virtualizzati. Utilizza le tecnologie ONTAP Snapshot, SnapRestore, SnapMirror e FlexClone per eseguire il backup, il ripristino e la clonazione dei dati delle applicazioni e per replicarli per il disaster recovery. Per le implementazioni virtualizzate di MongoDB, SnapCenter offre backup e ripristino istantanei di VM e database MongoDB e può creare rapidamente cloni dell'ambiente MongoDB virtualizzato per l'uso in ambienti di sviluppo/test e QA.
+
+SnapCenter protegge le applicazioni tramite plug-in. MongoDB è uno dei plug-in supportati da NetApp, insieme a ORASCPM (Oracle Applications), SAP ASE, SAP MaxDB e al plug-in Storage. Puoi installare il plug-in dalla pagina Add Host in SnapCenter e funziona sia su host Windows sia su host Linux. Con il plug-in installato, puoi usare SnapCenter per eseguire il backup, il ripristino e la clonazione di MongoDB, replicare i set di backup in un altro volume con SnapMirror ed eseguire la replica del backup da disco a disco con SnapVault.
+
+SnapCenter supporta il framework dei plug-in, il motore core e le API associate. Non copre il codice sorgente dei plug-in o gli script basati sul framework. Conferma che la topologia e le versioni di MongoDB siano supportate prima di pianificare una distribuzione. Se una configurazione non è supportata, esegui tramite script le operazioni ONTAP Snapshot, FlexClone e SnapMirror tramite l'API REST di ONTAP per ottenere lo stesso flusso di lavoro di backup, clonazione e replica.

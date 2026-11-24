@@ -1,0 +1,116 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/mongodb-ontap-appendix.html 
+keywords: mongodb, quiesce, balancer, sharding, commands, appendix 
+summary: Questa appendice elenca i comandi quiesce e balancer e i comandi del cluster MongoDB utilizzati nella convalida. 
+---
+= Appendice
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa appendice elenca i comandi quiesce e balancer e i comandi MongoDB utilizzati nella validazione.
+
+
+
+[[quiesce-and-balancer-commands]]
+== Comandi di quiescenza e bilanciamento
+
+La convalida utilizzava script Python 2.7 sui server applicativi MongoDB come comandi quiesce, unquiesce e pre-exit; questi script non sono inclusi. Per evitare questa dipendenza, configura gli hook con i `mongosh` comandi in xref:mongodb-ontap-solution-validation.html#snapcenter-backup[Esegui il backup con SnapCenter]. Installa `mongosh` sull'host che esegue i comandi e adatta le opzioni di host, porta e autenticazione per la tua implementazione. Gli script di convalida utilizzavano una versione iniziale di PyMongo che forniva la `Connection` classe; Python 2 e `Connection` non sono più supportati.
+
+[cols="35%,65%"]
+|===
+| Script utilizzato nella validazione | Operazione 
+
+
+| `wait-for-cleared-locks.py` | Attendi che il blocco del bilanciatore venga rimosso, quindi arresta il bilanciatore. In `mongosh`, esegui `sh.stopBalancer()`, che attende anche il completamento di qualsiasi ciclo di bilanciamento in corso. 
+
+
+| `start-balancer.py` | Riavvia il bilanciatore. In `mongosh`, esegui `sh.startBalancer()`. 
+
+
+| `fsync-lock.py` | Esegui il flush delle scritture su disco e blocca le nuove scritture quando il backup richiede la quiescenza, inclusi i dati e il journal di WiredTiger su volumi separati senza una Snapshot di consistency-group. In `mongosh`, esegui `db.fsyncLock()` su ciascun membro di cui esegui il backup. 
+
+
+| `fsync-unlock.py` | Rilascia ogni blocco di scrittura acquisito per il backup, anche dopo un errore. In `mongosh`, esegui  `db.fsyncUnlock()`. 
+|===
+
+
+[[mongodb-operations]]
+== operazioni MongoDB
+
+Le seguenti operazioni configurano il cluster con sharding e vi aggiungono due shard. I comandi e l'output sono stati acquisiti con MongoDB 3.0.7 e la shell legacy `mongo`. Nelle versioni correnti di MongoDB, usa `mongosh`, distribuisci i server di configurazione come set di repliche (avviali con `--configsvr` e `--replSet`, e passa il nome del set di repliche a `mongos` con `--configdb`), e ometti l'opzione `--rest` rimossa.
+
+. Controlla le partizioni montate per il database MongoDB su ciascun membro dello shard (`mdb-srv-1`, `mdb-srv-10`, `mdb-srv-11`, `mdb-srv-2`, `mdb-srv-20`, e `mdb-srv-21`). Ogni membro monta un file system XFS su `/data`:
++
+[listing]
+----
+[mongodb@mdb-srv-1 db_wt]$ df -h /data
+[mongodb@mdb-srv-1 db_wt]$ cat /etc/fstab | grep sdb
+/dev/sdb1 /data xfs defaults 0 0
+----
+. Su ciascun membro dello shard, crea le cartelle necessarie, imposta la proprietà e i permessi e avvia `mongod`. Per il primo shard, i membri sono `mdb-srv-1`, `mdb-srv-10`, e `mdb-srv-11`. Ad esempio, su `mdb-srv-1`:
++
+[listing]
+----
+[root@mdb-srv-1 ~]# mkdir -p /mongodb/data
+[root@mdb-srv-1 ~]# mkdir -p /data/db_wt
+[root@mdb-srv-1 ~]# chown -R mongodb:mongodb /mongodb
+[root@mdb-srv-1 ~]# chown -R mongodb:mongodb /data
+[root@mdb-srv-1 ~]# chmod -R 700 /mongodb
+[mongodb@mdb-srv-1 ~]$ mongod --replSet shard1/mdb-srv-10,mdb-srv-11 --journal --rest --shardsvr --fork --storageEngine wiredTiger --dbpath /data/db_wt --logpath /mongodb/data/mongod.log --directoryperdb
+----
+. Avvia i server di configurazione (`mdb-cfg-1`, `mdb-cfg-2` e `mdb-cfg-3`) sulla porta 27019. Crea `/mongodb/data/configdb` con `mongodb` come proprietario e permessi 700:
++
+[listing]
+----
+[mongodb@mdb-cfg-3 ~]$ mongod --configsvr --dbpath /mongodb/data/configdb --port 27019 --fork --logpath /mongodb/data/arbiter.log
+----
+. Avvia il `mongos` processo su ciascun application server (`mdb-ms-1` e `mdb-ms-2`), e verifica che sia in ascolto sulla porta 27017:
++
+[listing]
+----
+[mongodb@mdb-ms-1 ~]$ mongos --configdb mdb-cfg-1:27019,mdb-cfg-2:27019,mdb-cfg-3:27019 --logpath /mongodb/data/mongos.log --fork --port 27017
+----
+. Connettiti allo shard primario (`mdb-srv-1`) dall'application server e inizializza il replica set con `rs.initiate(cfg)`:
++
+[listing]
+----
+[mongodb@mdb-ms-1 ~]$ mongo mdb-srv-1:27018/admin
+> var cfg = { _id: "shard1", members: [ { _id: 0, host: "mdb-srv-1:27018" }, { _id: 1, host: "mdb-srv-10:27018" }, { _id: 2, host: "mdb-srv-11:27018" } ] };
+> rs.initiate(cfg);
+----
+. Verifica lo stato del set di repliche dal membro dello shard:
++
+[listing]
+----
+[mongodb@mdb-srv-1 ~]$ mongo --host mdb-srv-1 --port 27018
+shard1:PRIMARY> rs.printReplicationInfo()
+PRIMARY> rs.status()
+----
+. Aggiungi il primo shard dall'application server. Se aggiungi nuovamente lo stesso shard da un altro application server, MongoDB segnala che lo shard esiste già:
++
+[listing]
+----
+[mongodb@mdb-ms-1 ~]$ mongo mdb-ms-1:27017/admin
+mongos> db.adminCommand( { addShard : "shard1/mdb-srv-1:27018,mdb-srv-10:27018,mdb-srv-11:27018" } )
+----
+. Verifica lo stato dello sharding:
++
+[listing]
+----
+mongos> sh.status();
+----
+. Aggiungi il secondo shard. Prepara `mdb-srv-2`, `mdb-srv-20` e `mdb-srv-21` allo stesso modo del primo shard, inizializza il suo set di repliche e aggiungilo:
++
+[listing]
+----
+mongos> db.adminCommand( { addShard : "shard2/mdb-srv-2:27018,mdb-srv-20:27018,mdb-srv-21:27018" } )
+----
+. Esegui `sh.status()` di nuovo per confermare che entrambi gli shard (`shard1` e `shard2`) siano elencati. L'aggiunta di shard non distribuisce automaticamente i dati della collection. Per la configurazione di MongoDB 3.0.7 mostrata qui, abilita lo sharding nel database con `sh.enableSharding()`, seleziona una chiave di shard appropriata e crea tutti gli indici necessari, quindi shardizza ogni collection prevista con `sh.shardCollection()`.
+
