@@ -1,0 +1,17 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-appendix-d-verification.html 
+keywords: verification, starburst, storagegrid 
+summary: Verifica della soluzione e relativi risultati dei test. 
+---
+= Appendice D. Verifica della soluzione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Per la verifica della soluzione e i risultati dei test, vedi link:starburst-ra-appendix-a-use-cases.html["Appendice A. Documentazione a supporto: casi d'uso e risultati dei test"].

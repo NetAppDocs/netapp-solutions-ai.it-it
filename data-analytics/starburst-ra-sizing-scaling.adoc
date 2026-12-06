@@ -1,0 +1,71 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-sizing-scaling.html 
+keywords: sizing, scaling, workers, throughput, p95, starburst, storagegrid 
+summary: 'I parametri di input che dimensionano un lakehouse Starburst e StorageGRID e come throughput e latenza sono cambiati con l"aggiunta di worker CPU.' 
+---
+= Guida al dimensionamento e alla scalabilità
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Il dimensionamento va effettuato in base al carico di lavoro, non solo al volume dei dati. La prima tabella elenca gli input e il punto di partenza per ciascuno di essi. La seconda tabella mostra come throughput e latenza sono cambiati con l'aggiunta di CPU workers, che puoi usare come punto di partenza per il dimensionamento di Starburst. I valori contrassegnati con [Starburst to provide] provengono dalle linee guida per il dimensionamento di Starburst.
+
+[cols="26%,26%,48%"]
+|===
+| Input di dimensionamento | Cosa decide | Punto di partenza 
+
+
+| Flussi di query simultanei e il p95 di cui hai bisogno | Numero di worker della CPU. | Usa la tabella di scalabilità seguente. Con quattro stream, p95 è sceso da 125,4 s su un worker a 20,5 s su quattro. 
+
+
+| Join o aggregazione più grande | Memoria per ogni worker e memoria GPU se usi GPU. | Memoria per worker: 80 GB o più. Una query che richiede più del pool di memoria della GPU non riesce sulla GPU, e il pool A100 nel laboratorio era di 38.87 GB. 
+
+
+| Volume dei dati e dimensione del file | Capacità di StorageGRID e soglia di dimensione di ILM. | I file fino a 1 MB mantengono una copia completa per sito e i file più grandi usano la codifica di cancellazione 2{plus}1 (circa 1,5 volte i dati contro 3 volte). Verifica la reale distribuzione delle dimensioni dei tuoi file prima di promettere un risparmio di capacità e comprimi i file di piccole dimensioni con LakeOps. 
+
+
+| Siti e il guasto a cui devi sopravvivere | Numero di siti, schema di erasure coding e livello di coerenza. | 2{plus}1 su tre siti sopravvive alla perdita di un sito. Scegli il livello di coerenza come descritto in Decisioni di progettazione. 
+
+
+| Periodo di conservazione | Modalità Object Lock e capacità occupata dalle versioni bloccate. | Imposta il periodo di conservazione in modo che non superi il tempo necessario per conservare i dati. I file bloccati, metadati inclusi, non possono essere rimossi fino al termine del periodo di conservazione, quindi considerali nel calcolo della capacità. 
+
+
+| Motori e writer | Ruoli STS, tentativi di commit e manutenzione. | Un'identità e un ruolo STS per motore, nuovi tentativi di commit su ogni processo di scrittura e un programma di manutenzione. Quattro processi di scrittura paralleli non hanno causato perdite o duplicazioni di righe in laboratorio. 
+
+
+| Letture ripetute degli stessi dati | Se aggiungere o meno un nodo cache. | Aggiungine uno solo quando le letture dello storage limitano la query. Nell'esecuzione TPC-DS i worker hanno utilizzato circa 31 dei 32 core e StorageGRID è rimasto al di sotto del 14% di CPU, quindi i worker hanno imposto il limite. 
+|===
+[cols="15%,22%,20%,20%,23%"]
+|===
+| Worker della CPU | Query all'ora, 1 stream (due round) | Query all'ora, 4 flussi | p95 a 4 flussi (s) | Throughput rispetto a 1 worker, 4 stream 
+
+
+| 1 | 300 e 303 | 352 | 125,4 | 1,0 volte 
+
+
+| 2 | 461 e 528 | 663 | 78,9 | 1,9 volte 
+
+
+| 3 | 717 e 836 | 1.108 | 27,5 | 3,1 volte 
+
+
+| 4 | 797 e 964 | 1.330 | 20,5 | 3,8 volte 
+|===
+* *Aggiungi worker per scalare la potenza di calcolo.* Il throughput è aumentato con ogni worker aggiunto, senza alcuna modifica allo storage. Il passaggio da 3 a 4 worker ha fornito il 20% di throughput in più con quattro stream e dall'11% al 15% con un singolo stream, quindi ogni worker aggiunto offre un incremento minore. Aggiungi worker quando il p95 aumenta e smetti quando il guadagno non giustifica più il costo.
+* *Leggi con attenzione la riga relativa a un solo lavoratore.* Con quattro flussi, un lavoratore era sovraccarico (p95 125.4 s), quindi 3.8 volte sovrastima il guadagno da un avvio con carico leggero. Con un solo flusso, quattro lavoratori hanno fornito un throughput da 2.7 a 3.2 volte superiore rispetto a uno solo.
+* *Aggiungi nodi e siti StorageGRID per capacità e throughput.* L'endpoint e le tabelle restano gli stessi. Nell'esecuzione TPC-DS, i worker hanno utilizzato circa 31 dei 32 core, mentre StorageGRID è rimasto al di sotto del 14% di CPU, quindi a quelle dimensioni sono i worker a rappresentare il limite, non lo storage.
+* *Monitora l'endpoint man mano che il numero di worker aumenta.* Tutti i worker leggono tramite lo stesso endpoint S3, quindi controlla il throughput dell'endpoint e del gruppo HA del bilanciatore del carico quando aggiungi worker. Punti di partenza oltre i quattro worker:
+* *Aumenta la potenza di calcolo della GPU per ogni worker.* Ogni worker GPU utilizza un A100. Il guadagno rispetto a un worker CPU dipendeva dalla dimensione dei dati: 0,94 volte con un fattore di scala di 100, 1,57 volte con 200 e 1,33 volte con 300. Inizia con un worker GPU e verifica la dimensione del join rispetto al pool di memoria di 38,87 GB prima di aggiungerne altri.
+
+
+Inizia a dimensionare StorageGRID partendo dalle prestazioni. Dimensiona la griglia in base al throughput aggregato per l'ingest e la lettura, al numero di flussi client simultanei e alla larghezza di banda di rete dai client, attraverso i bilanciatori del carico, fino alla griglia. Il throughput aggregato dipende dal numero di nodi e siti di storage, quindi il numero di nodi è il fattore principale. I nodi con dischi rotanti offrono un throughput sequenziale elevato con oggetti di dimensioni da medie a grandi, quindi possono soddisfare gli obiettivi di larghezza di banda se ne distribuisci un numero sufficiente. I nodi all-flash sono necessari solo se gli obiettivi di latenza o la concorrenza in lettura superano ciò che gli HDD possono offrire. I nodi ibridi sono una via di mezzo ragionevole se l'ambiente combina esigenze di throughput e latenza. Il comportamento di ingest di ILM e lo schema di erasure coding possono migliorare le prestazioni. Puoi combinare nodi con caratteristiche prestazionali diverse con le regole ILM per spostare i dati nel tempo e creare una soluzione con più livelli di prestazioni.
+
+Quindi dimensiona la capacità oltre a questa baseline delle prestazioni. Parti dalla capacità utilizzabile: risali dal set di dati totale, dal tasso di crescita nell'arco del ciclo di vita pianificato e dall'overhead di protezione della policy ILM. L'erasure coding, ad esempio 4+2 o 6+3, aggiunge un overhead di circa 1,5x, mentre la replica a tre copie aggiunge 3x. Lascia margine sufficiente affinché il grid possa assorbire la perdita di un nodo e ricostruire senza arrivare quasi al limite della capacità. Gli oggetti più grandi sono adatti ai nodi HDD ad alta densità, quindi una soluzione ibrida HDD/FLASH è di solito una scelta conveniente per la maggior parte della capacità.
+
+Per la crescita, l'espansione orizzontale tramite l'aggiunta di nodi di storage aumenta insieme capacità e throughput e offre una scalabilità lineare, il che la rende il percorso più comune per una grid. L'espansione verticale tramite l'aggiunta di shelf di espansione agli appliance esistenti è efficiente quando è supportata e lo spazio lo consente.

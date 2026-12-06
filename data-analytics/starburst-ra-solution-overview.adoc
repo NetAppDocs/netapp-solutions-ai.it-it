@@ -1,0 +1,100 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-solution-overview.html 
+keywords: solution overview, starburst, storagegrid, components, architecture 
+summary: Questa sezione descrive la sfida, la soluzione e i valori di Starburst Enterprise e NetApp StorageGRID, nonché la tecnologia che costituisce la soluzione. 
+---
+= Panoramica della soluzione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+*La sfida.* Tre forze stanno aumentando la pressione sui dati aziendali. Ci sono più dati, distribuiti tra cloud, data center e SaaS. C'è più regolamentazione e le norme su residenza e audit limitano la libertà di movimento dei dati. E c'è più AI, che richiede set di dati più ampi, più aggiornati e governati. I team che si occupano dei dati hanno bisogno di risposte da dati in molti posti: tabelle di altri team, altre regioni, storage a oggetti e database live. Molti vogliono anche usare più di un motore. La risposta consueta è copiare i dati in data warehouse, estratti e pipeline ETL. Ogni copia aggiunge costi e ritardi, può allontanarsi dalla sua origine e amplia l'insieme di persone e chiavi che possono accedere ai dati. Con l'aumento dei volumi di dati, tutto questo diventa più costoso e più difficile da governare.
+
+*Le opzioni.* Un cliente può continuare a creare copie e pipeline, oppure scegliere una delle tre piattaforme. Un data lake archivia tutti i tipi di dati in modo economico e su larga scala, ma le sue query sono lente e il supporto BI è limitato. Un data warehouse esegue query SQL veloci su dati strutturati, ma è rigido e costoso, e deve essere alimentato da ETL. Un cloud warehouse aggiunge un'ulteriore copia e un costo di egress. La terza piattaforma è un data Lakehouse: i dati restano dove sono, in un formato di tabella aperto su storage a oggetti condiviso, e un motore SQL sopra unisce le origini e applica i controlli di accesso. Questa soluzione adotta l'approccio lakehouse. Mantiene un'unica copia dei dati e le persone e i motori che ne hanno bisogno lavorano tutti su quella copia.
+
+*La soluzione.* Starburst Enterprise è in esecuzione su Kubernetes e funge da livello SQL e di accesso. NetApp StorageGRID memorizza le tabelle Iceberg come oggetti S3 e presenta tre siti come un unico namespace dietro un unico endpoint. La figura seguente mostra i cinque casi d'uso e i valori forniti da ciascuna piattaforma. Un numero contrassegna ogni caso d'uso il cui test ha dimostrato quel valore.
+
+.Starburst e StorageGRID: cinque casi d'uso e i valori che ciascuna piattaforma offre
+image::starburst-ra-use-cases-values.png[Panoramica di cinque casi d'uso (1 data mesh, 2 data federation, 3 multi-engine, 4 manutenzione di LakeOps, 5 GPU analytics), mappati ai valori di Starburst Enterprise e ai valori di NetApp StorageGRID che mostrano. Un badge numerato su un valore rimanda al caso d'uso nell'Appendice A che lo mostra. I valori di Starburst includono accesso in base al ruolo, query in place, scritture concorrenti sicure, lo stesso SQL e gli stessi risultati su CPU o GPU, join di grandi dimensioni più veloci su GPU, compaction automatica e un solo portale per la manutenzione. I valori di StorageGRID includono un unico namespace e un unico endpoint tra i siti, posizionamento ILM, Object Lock, diritti per motore e audit log, un'unica copia dei dati per CPU, GPU e altri motori, nodi all-flash, scalabilità orizzontale, durabilità a 15 nove e una chiave con ambito bucket per la manutenzione delle tabelle.]
+
+*Ruolo nell'azienda.* Starburst è l'unico luogo in cui analisti e applicazioni si connettono, pongono domande in SQL e vengono gestiti. StorageGRID è lo storage di proprietà del cliente che si trova al di sotto di esso e di altri motori come Spark e Flink, con posizionamento e protezione definiti da policy.
+
+*Valore per il cliente.*
+
+* Con Starburst: l'accesso dipende dal ruolo, le query vengono eseguite dove si trovano i dati e una singola istruzione SQL può unire lo storage a oggetti a un database attivo. La stessa istruzione SQL viene eseguita anche sui worker GPU e i risultati corrispondono a quelli delle esecuzioni sulla CPU. LakeOps esegue la compaction dei piccoli file Iceberg in background.
+* Con StorageGRID: un unico namespace e un unico endpoint si estendono su tre siti, ILM posiziona i file in base a regole, Object Lock protegge una copia "golden" e i dati rimangono nello storage S3 del cliente in formati aperti. I motori CPU e GPU leggono le stesse tabelle Iceberg. Per la manutenzione delle tabelle, era sufficiente una chiave limitata a un solo bucket; l'accesso all'altro bucket veniva rifiutato.
+* Insieme: Nei casi d'uso testati, i consumer leggono i dati direttamente dove si trovano, quindi non è necessaria alcuna copia aggiuntiva o fase ETL tra i dati, i motori e le persone che li usano.
+
+
+*Cosa guadagna il cliente.* NetApp e Starburst offrono quattro temi di valore. Ciascuno è collegato di seguito al caso d'uso che lo illustra. I numeri sono quelli dei casi d'uso nell'Appendice A, mostrati anche nella figura sopra.
+
+* *Interroga i dati direttamente sul posto.* Ottieni informazioni preziose senza spostare i dati. Casi d'uso 1 (Data mesh) e 2 (Data federation): gli analisti leggono una tabella pubblicata e un'unica istruzione SQL unisce i dati degli oggetti con un database attivo, senza alcuna copia o fase ETL.
+* *IA su tutti i tuoi dati.* Gli stessi dati StorageGRID servono Starburst con accelerazione GPU, senza una seconda copia e con risultati identici. Su set di dati di piccole dimensioni (200 GB e 300 GB), una NVIDIA A100 ha eseguito 22 query TPC-H rispettivamente 1.57 e 1.33 volte più velocemente di un singolo worker CPU a 32 core, e la query di join e aggregazione più pesante (Q9) ha funzionato fino a 6.6 volte più velocemente. Il caso d'uso 3 (Multi-Engine) mostra diversi motori che lavorano su una tabella.
+* *Scala in modo efficiente.* Le risorse di calcolo e di storage crescono separatamente. Aggiungi worker Starburst su Kubernetes quando le query richiedono più potenza e aggiungi nodi e siti StorageGRID quando i dati aumentano, con lo stesso endpoint e le stesse tabelle. In laboratorio, con quattro flussi di query simultanei, passando da un worker a quattro il throughput è aumentato di 3,8 volte, rispetto a 4 volte in caso di incremento perfettamente lineare (Guida al dimensionamento e alla scalabilità). Anche le tabelle rimangono veloci man mano che crescono: (caso d'uso 4) LakeOps compaction ha unito 10 file di piccole dimensioni in 1.
+* *Aperto e governato.* Basati su tecnologie aperte e affidabili. Le tabelle Iceberg negli oggetti S3, l'accesso in base al ruolo, i diritti per motore e un audit log sono illustrati nei casi d'uso 1(Data Mesh) e 3(Multi-engine). Puoi aggiungere una chiave limitata a un solo bucket per la manutenzione delle tabelle.
+
+
+
+
+[[solution-technology]]
+== Tecnologia delle soluzioni
+
+La soluzione ha tre livelli. Starburst Enterprise è il livello SQL e di accesso. Un catalogo Iceberg condiviso indica a ogni motore dove si trova ciascuna tabella. NetApp StorageGRID è lo storage a oggetti che contiene i file delle tabelle e decide dove viene posizionato ciascun file e come viene protetto. Per il test GPU, accanto ai worker CPU viene aggiunta un'opzione di elaborazione: un NVIDIA DGX A100 si unisce allo stesso cluster Kubernetes come nodo GPU ed esegue una release di Starburst con supporto GPU che legge le stesse tabelle Iceberg. Questa guida riguarda Starburst Enterprise 2026.6.0 o versioni successive per ogni caso d'uso.
+
+La figura seguente mostra i componenti tecnici della soluzione e il modo in cui si connettono a NetApp StorageGRID.
+
+.Componenti della soluzione e la loro relazione con NetApp StorageGRID.
+image::starburst-ra-solution-components.png[Diagramma dei componenti: gli analisti e PostgreSQL si connettono a Starburst Enterprise su Kubernetes, che utilizza il catalogo Glue API del control plane e raggiunge una griglia NetApp StorageGRID a tre siti tramite un endpoint S3 e STS; Spark e Flink utilizzano lo stesso catalogo e lo stesso endpoint; Starburst LakeOps, nel proprio namespace, legge lo stesso catalogo del control plane tramite la Glue API e compatta i file di piccole dimensioni in un bucket StorageGRID su S3 con una chiave con ambito bucket. Un gruppo tratteggiato separato, test delle prestazioni del caso d'uso 3, contiene worker CPU, worker GPU su un DGX A100 e un catalogo JDBC Iceberg su PostgreSQL, e legge StorageGRID su S3 tramite l'endpoint S3 e STS e tramite un endpoint cache su un nodo gateway con un volume cache]
+
+
+
+[[components]]
+=== Componenti
+
+* *Starburst Enterprise on Kubernetes.* Un coordinator pianifica e autorizza ciascuna query, mentre i worker leggono e uniscono i dati in parallelo. Gli analisti e gli strumenti di BI si connettono tramite SQL. Helm ne esegue il deployment.
+* *Starburst control plane e catalogo API Glue.* L'API Glue è il metastore per i cataloghi Iceberg. Contiene anche le regole di accesso in base al ruolo (BIAC), che consentono a un singolo catalogo di servire tutti i motori.
+* *Tabelle Apache Iceberg.* Le tabelle sono file in formato open-table (dati, manifest e metadati) nei bucket S3. Starburst, Spark e Flink leggono e scrivono la stessa tabella tramite il catalogo condiviso. Questo garantisce un'unica copia e un'unica cronologia delle snapshot.
+* *NetApp StorageGRID.* Una griglia a tre siti (dc1, dc2 e dc3) che presenta un singolo namespace S3. Un bucket impostato sulla coerenza strong-global fa sì che tutti i siti concordino prima che una scrittura venga confermata.
+* *Endpoint S3 e Security Token Service (STS).* Un unico indirizzo fornisce S3 e STS a ogni motore. Nella configurazione multi-motore, le chiavi del chiamante non hanno autorizzazioni S3 dirette. Ogni motore scambia le proprie credenziali del chiamante con una sessione di breve durata (da 15 a 60 minuti) che include i diritti del suo ruolo. Altri casi d'uso, tra cui LakeOps, utilizzano chiavi con autorizzazioni S3 dirette limitate al bucket.
+* *Gestione del ciclo di vita delle informazioni (ILM).* Le regole posizionano gli oggetti in base a bucket, percorso e dimensione. I metadati e i file di piccole dimensioni ottengono una copia completa in ogni sito, mentre i file di dati di grandi dimensioni utilizzano la codifica di cancellazione 2+1 nei tre siti.
+* *Object Lock e bucket di diramazione.* Object Lock nel golden bucket impedisce l'eliminazione o la sovrascrittura dei file di tabella fino al termine del periodo di conservazione. Un bucket di diramazione separato e sbloccato contiene le copie di lavoro.
+* *Spark, Flink e PostgreSQL.* Spark (batch) e Flink (streaming) utilizzano lo stesso catalogo e lo stesso endpoint di Starburst. PostgreSQL è una sorgente live: Starburst lo unisce ai dati Iceberg ed esegue il push-down dei filtri su di esso.
+* *Starburst LakeOps.* Un servizio di manutenzione delle tabelle per Iceberg. Un portale con PostgreSQL, il servizio LakeOps e un catalogo Starburst Enterprise Platform vengono eseguiti nel proprio namespace, lakeops, su Starburst Enterprise. LakeOps utilizza il proprio bucket, lakeops-iceberg, e una chiave StorageGRID limitata a tale bucket. Le sue attività includono compaction, rimozione dei file orfani e pulizia dei dangling delete. In questa architettura di riferimento (RA) sono state testate la compaction e la pulizia dei dangling delete.
+* *Audit log.* Nel test multi-engine, l'audit log di StorageGRID ha identificato l'utente, il ruolo assunto e il nome della sessione per le richieste S3 riuscite, consentendo di ricondurle a un motore. Le richieste rifiutate non sono state registrate, quindi raccogli i log del motore per monitorare i tentativi negati.
+* *Livello di elaborazione GPU.* Un NVIDIA DGX A100 (8 GPU A100 da 40 GB) è un nodo GPU con taint nel cluster RKE2 dell'ambiente CPOC di NetApp. NVIDIA GPU Operator espone le sue GPU e il driver resta sull'host. Lì è in esecuzione una release di Starburst Enterprise 2026.6.0 con supporto GPU con un worker e una A100. Ogni sessione attiva l'esecuzione GPU con la proprietà di sessione gpu_execution_enabled=true. In questa modalità a nodo singolo, una query gira su un worker e una GPU.
+
+
+
+
+[[how-the-components-work-together]]
+=== Come i componenti interagiscono tra loro
+
+* *Percorso di lettura.* Un client invia SQL al coordinatore. Il coordinatore verifica il ruolo, risolve la tabella tramite il catalogo Glue e invia le suddivisioni ai worker. I worker leggono i file Iceberg da StorageGRID tramite S3.
+* *Percorso di scrittura.* ILM inserisce un nuovo file al momento della scrittura. Ogni scrittura viene registrata come una nuova istantanea Iceberg, quindi gli altri motori vedono solo i commit completi.
+* *Query federata.* Il coordinatore unisce i dati Iceberg da StorageGRID con le righe di PostgreSQL in un'unica istruzione. Applica i filtri a PostgreSQL, in modo che solo le righe corrispondenti lascino il database.
+* *Percorso di manutenzione della tabella.* Il catalogo Starburst Enterprise risolve le tabelle tramite l'API del portale compatibile con Glue. Il servizio LakeOps pianifica la compaction per ogni tabella registrata per la manutenzione. Riscrive i file di piccole dimensioni nello stesso bucket su S3 e segnala i risultati al portale. Il pianificatore esamina una tabella una sola volta, quando la vede per la prima volta, quindi riavvia insieme il coordinator e i worker di LakeOps dopo aver caricato una tabella.
+* *Percorso GPU (test GPU).* Una sessione imposta gpu_execution_enabled=true e la query passa alla release GPU. Un worker con una A100 esegue l'intera query, senza scambi tra worker. Legge gli stessi file Iceberg da StorageGRID tramite S3 come fanno i worker CPU e confronta i risultati delle due release. In questo test, CPU e GPU sono state eseguite come release separate per confrontarle. Nel prodotto, Starburst Enterprise decide quanta parte di una query eseguire sulla GPU in base al piano e ai dati, e le operazioni che la GPU non supporta vengono eseguite sulla CPU. Starburst richiede almeno 24 GB di memoria GPU e consiglia 80 GB o più. La A100 da 40 GB usata qui soddisfa il minimo, ma non la raccomandazione, quindi i risultati non si applicano alle schede da 80 GB. I cataloghi Warp Speed non traggono vantaggio dall'esecuzione sulla GPU. Per Iceberg e Hive è consigliato il caching del filesystem sugli SSD dei worker.
+
+
+
+
+[[why-storagegrid-for-the-lakehouse]]
+=== Perché StorageGRID per il lakehouse
+
+Un data lakehouse spesso funge da sistema di riferimento e, con la crescita, produce molti file, manifest e snapshot. Queste sono le funzionalità di StorageGRID più importanti per quel compito. Le decisioni di progettazione collegano ciascuna di esse al problema del cliente a cui risponde, e l'Appendice A mostra che cosa hanno coperto i test di laboratorio.
+
+* *Spazio dei nomi globale unico.* I lakehouse sono frammentati tra regioni e data center. StorageGRID li raggruppa dietro un unico bucket e un unico endpoint, su un massimo di 16 siti attivi/attivi, in modo che si presentino come un unico lakehouse logico.
+* *ILM basato su policy.* I team non dovrebbero dover gestire dove risiedono i dati, come sono protetti o per quanto tempo vengono conservati. Le regole ILM lo decidono per ogni oggetto mentre viene scritto. I metadati possono essere conservati come copie complete, una per sito, mentre i file di dati di grandi dimensioni usano erasure coding 2+1.
+* *Durata e sicurezza.* Perdere file Parquet o i metadati della tabella può comportare un ripristino costoso. StorageGRID è progettato per garantire 15 nove di durabilità, così il lakehouse può funzionare come sistema di record di produzione.
+* *Architettura multi-sito attivo/attivo.* Poiché ogni sito è attivo, i metadati della tabella e i file rimangono disponibili senza dipendere da un singolo sito o da una complessa configurazione di disaster recovery. Se le nuove scritture continuano durante un fuori servizio del sito dipende dal livello di coerenza del bucket: strong-global richiede che ogni sito sia raggiungibile, quindi le scritture possono fallire. La sezione "Design decisions" spiega come scegliere.
+* *Versioning degli oggetti e Object Lock.* Ransomware, eliminazioni accidentali e pipeline difettose possono danneggiare set di dati critici in modi che il versioning a livello di tabella non può annullare. Con Object Lock in modalità Governance, una richiesta di ridurre il periodo di conservazione viene rifiutata e una semplice eliminazione aggiunge solo un indicatore di eliminazione, così la copia golden sopravvive.
+* *Scala.* Le tabelle generano un numero elevatissimo di file man mano che crescono. Un singolo namespace StorageGRID può contenere fino a mille miliardi di oggetti e 800 PB, senza bisogno di riprogettazione.
+* *Letture rapide e scalabilità orizzontale.* I motori di query leggono molti file Parquet in parallelo, quindi lo storage deve essere veloce e facile da espandere. StorageGRID funziona su nodi all-flash e si espande aggiungendo nodi e siti, con lo stesso endpoint S3 e le stesse tabelle Iceberg. I casi d'uso da 1 a 4 sono stati eseguiti su un grid del laboratorio principale con nodi di storage SG5712. I test della GPU e della cache sono stati eseguiti nel NetApp. Il grid del laboratorio, nell'ambiente customer proof of concept (CPOC) di NetApp, utilizza nodi all-flash SGF6212 e SGF6112 (vedi Configurazioni hardware del laboratorio nell'Appendice B).
+* *Nodo cache per letture ripetute.* Quando una query legge di nuovo gli stessi file Parquet, un nodo gateway StorageGRID con un volume cache può gestirli senza tornare ai nodi di storage. L'endpoint S3 e le tabelle non cambiano. Nell'ambiente CPOC, il nodo gateway aveva una cache da 1.86 TB. Nelle esecuzioni TPC-DS e TPC-H, le letture ripetute provenivano dalla cache e i risultati erano identici, ma i tempi delle query non cambiavano. Nell'esecuzione TPC-DS, i worker di Starburst usavano circa 31 dei loro 32 core, mentre StorageGRID restava sotto il 14% di CPU, quindi erano i worker, non lo storage, a determinare il tempo della query. Una cache può aiutare solo quando sono le letture dallo storage a limitare la query, quindi controlla la CPU dei worker prima di aggiungerne una.
+

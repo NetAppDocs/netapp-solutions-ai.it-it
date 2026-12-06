@@ -78,6 +78,8 @@ indexpage:
       url: "/data-analytics/stgr-splunkss-introduction.html"
     - title: Casa sul lago Dremio con storage NetApp
       url: "/data-analytics/dremio-lakehouse-introduction.html"
+    - title: 'Linee guida best practice: Starburst su NetApp StorageGRID'
+      url: "/data-analytics/starburst-ra-executive-summary.html"
   - title: Richieste di soluzioni e feedback
     links:
     - title: Richiedi automazione

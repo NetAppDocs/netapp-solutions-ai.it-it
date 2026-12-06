@@ -1,0 +1,129 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-appendix-b-technology.html 
+keywords: hardware, software, requirements, lab, cpoc, starburst, storagegrid 
+summary: 'L"hardware e il software utilizzati nel laboratorio principale e nell"ambiente CPOC.' 
+---
+= Appendice B. Requisiti tecnologici
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Questa sezione illustra i requisiti tecnologici per la soluzione Starburst Enterprise e NetApp StorageGRID.
+
+I test in questa guida sono stati eseguiti in due ambienti. I casi d'uso da 1 a 4 (data mesh, data federation, multi-engine e LakeOps) sono stati eseguiti nel laboratorio principale, su un cluster Kubernetes e una griglia NetApp StorageGRID a tre siti. Il test GPU è stato eseguito nell'ambiente CPOC di NetApp, sul proprio cluster RKE2 e sulla propria griglia StorageGRID (vedi la figura della rete CPOC del caso d'uso GPU nell'Appendice A). Le due tabelle seguenti elencano l'hardware e il software utilizzati in tutti i casi d'uso. Descrivono l'ambiente di test e non costituiscono una guida al dimensionamento.
+
+
+
+[[lab-hardware-configurations]]
+== Configurazioni hardware di laboratorio
+
+La tabella seguente elenca l'hardware del laboratorio. Le prime cinque righe si riferiscono all'ambiente principale: Starburst, LakeOps, Spark e Spark Operator giravano sui server Kubernetes e i dati della tabella erano archiviati sulla griglia StorageGRID. Le righe che iniziano con "GPU test environment" si riferiscono al secondo ambiente.
+
+[cols="50%,50%"]
+|===
+| Hardware | Quantità 
+
+
+| Server worker di Kubernetes: 64 CPU logiche, da 188 a 251 GiB di memoria, Ubuntu 22.04. | 3 
+
+
+| Admin host con kubectl, Helm, AWS CLI e python3: 64 CPU logiche, 219 GiB di memoria, Ubuntu 22.04. | 1 
+
+
+| NetApp appliance nodo di storage StorageGRID SG5712. | 9 (3 per sito) 
+
+
+| NetApp StorageGRID SG100 appliance, utilizzata come Admin Node (2) o Gateway Node (1). | 3 (1 per sito) 
+
+
+| NetApp StorageGRID virtual Admin Node (VM) nel sito DC1. | 1 
+
+
+| Ambiente di test GPU: NetApp StorageGRID Admin Node sg1000-3. | 1 
+
+
+| Ambiente di test GPU: nodi di storage all-flash NetApp StorageGRID, sei SGF6212 (sgf6212-1 a sgf6212-6) e tre SGF6112 (sgf6112-10 a sgf6112-12). | 9 (6 SGF6212, 3 SGF6112) 
+
+
+| Ambiente di test GPU: NetApp StorageGRID Gateway Node sg1200-1 con una cache da 1.86 TB, utilizzato nei test della cache. | 1 
+
+
+| Ambiente di test GPU, configurazione di base della CPU: quattro server Lenovo SR630 (da s1 a s4), ciascuno con 2 CPU Xeon Gold 5218R (40 core, 80 thread) e 755 GiB di memoria. Il worker della CPU era in esecuzione su s2. | 4 (s1 a s4) 
+
+
+| Ambiente di test GPU, nodo GPU: NVIDIA DGX A100 (host s5) con 8 GPU NVIDIA A100-SXM4-40GB (40 GB ciascuna), 2 CPU AMD EPYC 7742 (128 core), 1 TiB di memoria, Ubuntu 24.04 e driver NVIDIA 580.159.03. Il test GPU ha utilizzato una delle otto GPU. | 1 (s5) 
+
+
+| Ambiente di test GPU: NetApp AFF A250 (ONTAP 9.19.1) con un volume FlexGroup condiviso da 1 TB (/poc/shared) esportato tramite pNFS. | 1 
+|===
+
+
+[[software-requirements]]
+== Requisiti software
+
+La tabella seguente elenca il software utilizzato nei test. Questa guida è destinata a Starburst Enterprise 2026.6.0 o versioni successive per ogni caso d'uso, con un'unica versione per il coordinator, i worker e LakeOps. I test di data mesh, data federation e multi-engine sono stati eseguiti su Starburst Enterprise. LakeOps è stato eseguito su Starburst Enterprise nel proprio namespace dello stesso cluster. Il test GPU è stato eseguito su Starburst Enterprise 2026.6.0 sul cluster CPOC. Le relative righe iniziano con CPOC. Starburst afferma che la versione 2026.6.0 copre le versioni precedenti.
+
+[cols="68%,32%"]
+|===
+| Software | Quantità 
+
+
+| NetApp StorageGRID 12.1.0. | 1 griglia, 3 siti 
+
+
+| Ubuntu Linux 22.04 sui server Kubernetes e sull'admin host. | 4 server 
+
+
+| Kubernetes 1.30.14 con containerd 2.2.1. | 1 cluster 
+
+
+| Starburst Enterprise: coordinator e worker (Helm chart starburst-enterprise). | 1 coordinatore, 2 operai 
+
+
+| Piano di controllo di Starburst: portale Starburst e catalogo API Glue. | 1 implementazione (2 repliche del portale) 
+
+
+| Starburst LakeOps su Starburst Enterprise (namespace lakeops): portale, LakeOps coordinator e worker (chart icehouse) e un catalogo Starburst Enterprise. | 1 portale, 1 coordinatore LakeOps, 2 worker LakeOps, 1 coordinatore del catalogo Starburst Enterprise, 2 worker del catalogo Starburst Enterprise 
+
+
+| PostgreSQL 16, il database del portale LakeOps (nessun volume persistente nel laboratorio). | 1 
+
+
+| PostgreSQL, la sorgente attiva nel test di federazione dei dati (ruolo di sola lettura). | 1 
+
+
+| Apache Spark 3.5.9 con Iceberg 1.11.0 (immagine container) e Spark Operator 2.5.2. | 1 immagine, 1 operatore 
+
+
+| Apache Flink 1.20.5. | 1 
+
+
+| Strumenti admin host: AWS CLI 2.31.31, kubectl 1.28.2, Helm 4.3.1 e python3 3.11. | 1 host 
+
+
+| Test CPOC GPU vs CPU: PostgreSQL (deployment iceberg-pg, volume Longhorn da 20 Gi) per il catalogo JDBC di Iceberg. | 1 
+
+
+| Test CPOC GPU vs CPU: RKE2 v1.36.4{plus}rke2r1 con containerd 2.3.4 su RHEL 10.2, con DGX A100 (s5, Ubuntu 24.04) aggiunto come nodo agente. | 1 cluster, 5 nodi 
+
+
+| Test CPOC GPU vs CPU: NetApp StorageGRID 12.1.0 (tenant POC5856, endpoint S3 `+https://cpoccloud.com:10443/+`). | 1 griglia 
+
+
+| Test CPOC GPU vs CPU: NVIDIA GPU Operator v26.7.2 con il driver host 580.159.03 (driver e container toolkit non gestiti dall'operator, MIG manager disabilitato). | 1 operatore 
+
+
+| Test CPOC GPU vs CPU: Starburst Enterprise 2026.6.0 come due release Helm: sep-cpu (worker CPU) e sep-gpu (esecuzione GPU, un A100 per worker), con la proprietà di sessione nascosta gpu_execution_enabled=true. | sep-cpu: 1 coordinator, 1 worker; sep-gpu: 1 coordinator, 1 worker 
+
+
+| Test CPOC GPU vs CPU: catalogo JDBC Iceberg iceberg_nocache (metadati PostgreSQL) con i dati nel bucket StorageGRID tpch-3tb-iceberg. | 1 catalogo 
+
+
+| Driver di test CPOC GPU vs CPU: client Python Trino, le 22 query TPC-H e gli script di supporto che eseguono le query e confrontano i risultati. | 1 host (il master CPOC) 
+|===

@@ -1,0 +1,43 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-design-decisions.html 
+keywords: design decisions, ilm, object lock, consistency level, sts, starburst, storagegrid 
+summary: Ogni decisione di progettazione da prendere prima del primo caricamento, cosa consigliamo, quando usarla, perché e qual è il compromesso. 
+---
+= Decisioni di progettazione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+Ogni riga qui sotto è una decisione da prendere prima del primo caricamento: cosa consigliamo, quando usarlo, perché e quanto costa. ILM colloca un oggetto quando viene scritto e Object Lock può essere abilitato solo quando viene creato un bucket, quindi definisci prima questi aspetti.
+
+[cols="15%,22%,19%,24%,20%"]
+|===
+| Decisione | Cosa consigliamo | Quando usarlo | Perché | Compromesso 
+
+
+| Endpoint e namespace | Un bucket per ogni set di tabelle governate e un endpoint HTTPS su un gruppo HA del bilanciatore del carico per ogni motore. | Diversi motori o siti leggono le stesse tabelle. | Ogni motore utilizza un'unica tabella anziché copie per sito, con un unico punto per certificati e regole di accesso. I client in due endpoint di sito leggono lo stesso oggetto (3,802 B, stesso ETag). | L'endpoint diventa una dipendenza condivisa, quindi usa un gruppo HA e pianifica il rinnovo del certificato. 
+
+
+| Posizionamento ILM | Conserva metadati e file fino a 1 MB come una copia completa per sito e applica l'erasure coding agli oggetti di dimensioni superiori a 1 MB (2{plus}1). | Una griglia a tre siti con file di metadati di piccole dimensioni e file di dati di grandi dimensioni. | La codifica di cancellazione memorizza circa 1,5 volte i dati rispetto alle 3 volte delle copie complete, e gli oggetti di piccole dimensioni ne traggono poco vantaggio. ILM ha mantenuto tre repliche di ciascun file di metadati e ha applicato la codifica di cancellazione al file di dati da 12.48 MB. | Imposta la policy prima del primo caricamento: ILM posiziona un oggetto quando viene scritto e modificare il tag in seguito fa sì che ILM rivaluti gli oggetti esistenti. 2{plus}1 su tre siti non ha ridondanza di riserva mentre un sito è fuori servizio. 
+
+
+| Modalità Object Lock | Abilita Object Lock quando crei il golden bucket, con una conservazione predefinita. Usa Governance quando alcuni amministratori potrebbero aver bisogno di una via d'uscita e Compliance quando nessuno può eseguire l'override. | I file delle tabelle devono resistere a una cancellazione accidentale, a una pipeline difettosa o al ransomware. | Una versione bloccata non può essere eliminata o sovrascritta. In modalità Governance, una richiesta di ridurre il periodo di conservazione è stata rifiutata e una semplice eliminazione ha solo aggiunto un marcatore di eliminazione. | I file bloccati, metadati inclusi, non possono essere rimossi fino alla scadenza del periodo di conservazione, quindi DROP TABLE e la manutenzione non liberano spazio. Conserva le copie di lavoro in un bucket separato e non bloccato. Un periodo di Compliance impostato troppo lungo non può essere ridotto. 
+
+
+| Livello di coerenza | Usa strong-global quando ogni sito deve vedere subito ogni scrittura. Usa read-after-new-write o strong-site quando la tabella deve rimanere scrivibile anche con un sito non disponibile. | Siti attivi/attivi. | Il livello determina quanti siti partecipano a ogni scrittura. I bucket del laboratorio utilizzavano strong-global. | strong-global richiede che tutti i siti siano raggiungibili, quindi le scritture possono non riuscire durante un fuori servizio del sito. Verifica una scrittura con un sito non disponibile prima della produzione. 
+
+
+| Identità e STS | Assegna a ciascun motore un'identità propria e un ruolo STS con i diritti minimi necessari, con sessioni da 15 a 60 minuti. Invia il registro di controllo a uno storage su cui i motori non possono scrivere. | Diversi motori condividono i dati. | Le sole chiavi di identità sono state rifiutate in tutte e cinque le chiamate, Spark e Flink hanno rinnovato sessioni di 15 minuti senza errori e ciascuna delle 7.801 richieste del registro di audit è stata attribuita a un motore. | Più ruoli da gestire. Una modifica alla trust policy ha richiesto più di 10,5 minuti per entrare in vigore, quindi interrompi un chiamante ruotando o disabilitando la relativa chiave. Il registro di controllo non ha registrato alcun rifiuto, quindi usa i registri del motore per vedere i dinieghi. 
+
+
+| Scritture simultanee | Fai in modo che Starburst, Spark e Flink scrivano la stessa tabella con commit.retry.num-retries impostato su ciascun writer. Crea ogni tabella una sola volta da un motore e usa una sola versione di Iceberg in tutti i motori (1.11.0 nel laboratorio). | Più di un motore scrive la stessa tabella. | Il primo commit vince e gli altri riprovano. Quattro inserimenti paralleli non hanno causato la perdita o la duplicazione di alcuna riga mentre anche Spark e Flink scrivevano. | Le scritture non riuscite o ritentate lasciano file orfani (11 file di metadati orfani in una singola esecuzione e 5 manifest temporanei di circa 36 KB da Flink). Esegui remove_orphan_files con un periodo di conservazione più lungo della tua scrittura più lunga (7 giorni in questa guida). 
+
+
+| Nodo cache | Aggiungi un nodo gateway con un volume cache solo quando le letture dello storage limitano la query. | Gli stessi file vengono letti più volte e i worker hanno CPU inutilizzata. | Le letture ripetute provenivano dalla cache con risultati identici. | Nel laboratorio, i tempi di query non sono cambiati perché i worker utilizzavano circa 31 dei loro 32 core. Controlla prima la CPU del worker. 
+|===

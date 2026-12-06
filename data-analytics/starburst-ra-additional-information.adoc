@@ -1,0 +1,18 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-additional-information.html 
+keywords: additional information, starburst, storagegrid 
+summary: Dove trovare ulteriori informazioni su Starburst su NetApp StorageGRID. 
+---
+= Dove trovare ulteriori informazioni
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+Per i requisiti software di Starburst, consulta  https://docs.starburst.io/latest/k8s/requirements.html["Requisiti di Starburst Enterprise su Kubernetes"].
+
+Consulta il http://mysupport.netapp.com/matrix["Interoperability Matrix Tool (IMT)"] sul sito di supporto NetApp per verificare che le versioni esatte del prodotto e delle funzionalità descritte in questo documento siano supportate per il tuo ambiente specifico. NetApp IMT definisce i componenti e le versioni del prodotto che possono essere utilizzati per creare configurazioni supportate da NetApp. I risultati specifici dipendono dall'installazione di ciascun cliente in conformità con le specifiche pubblicate.

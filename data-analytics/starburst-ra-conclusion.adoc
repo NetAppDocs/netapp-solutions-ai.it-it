@@ -1,0 +1,19 @@
+---
+sidebar: sidebar 
+permalink: data-analytics/starburst-ra-conclusion.html 
+keywords: conclusion, starburst, storagegrid 
+summary: Conclusione delle linee guida sulle best practice per Starburst su NetApp StorageGRID. 
+---
+= Conclusione
+:hardbreaks:
+:allow-uri-read: 
+:nofooter: 
+:icons: font
+:linkattrs: 
+:imagesdir: ../media/
+
+
+[role="lead"]
+StorageGRID offre a un lakehouse Starburst tre funzionalità che corrispondono a ciò che i clienti chiedono. ILM riduce i costi di capacità e protegge i dati senza che i team debbano gestire il posizionamento. Object Lock mantiene al sicuro la copia master da eliminazioni e sovrascritture. Il namespace globale consente a ogni sito e a ogni motore di usare un'unica tabella tramite un unico endpoint, senza copie da allineare.
+
+Le decisioni più importanti vengono prese prima del primo caricamento: il criterio ILM, Object Lock e la relativa modalità, il livello di coerenza e l'identità di ciascun motore. Le decisioni di progettazione indicano un'impostazione, quando usarla, il motivo e il compromesso per ciascuna. Le linee guida di progettazione per risultato raggruppano le fasi in base a rischio, uptime, scala, prestazioni e velocità di implementazione, mentre le linee guida per il dimensionamento e la scalabilità forniscono gli input di dimensionamento e i punti di partenza misurati. L'Appendice A riporta i risultati di laboratorio alla base di queste indicazioni.
